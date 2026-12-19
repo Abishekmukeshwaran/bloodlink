@@ -197,55 +197,49 @@ pre{background:#0b1f33;color:#dbe8f1;padding:16px;border-radius:12px;overflow:au
 "use strict";
 /* =====================================================================
    BloodLink - Blood & Organ Donor Finder   (single file demo build)
-   Layer 1: DATABASE  (tables kept in the browser's localStorage)
-   Layer 2: SERVER    (all rules: login, validation, search, admin)
-   Layer 3: FRONTEND  (user site and admin site)
+   Layer 1: DATABASE  (Neon Postgres, see api/index.js)
+   Layer 2: SERVER    (api/index.js on Vercel: login, validation, search, admin)
+   Layer 3: FRONTEND  (this file: user site and admin site, talks to /api)
    ===================================================================== */
 
 /* ---------- Layer 1: DATABASE ---------- */
-const KEY = "bloodlink_db_v1";
-const DB = {
-  users: [], donors: [], searches: [], messages: [], visits: 0,
-  admin: null, settings: { ownerName: "Abishek B", ownerRole: "Co-founder", ownerEdu: "MCA", contactEmail: "", contactPhone: "", address: "" },
-  save() { localStorage.setItem(KEY, JSON.stringify(this)); },
-  load() { try { Object.assign(this, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {} }
-};
-const SCHEMA = `-- MySQL schema (use this when you move BloodLink to a real server)
+/* The real database lives on the server (Neon Postgres). This text is only shown in the admin Database tab. */
+const SCHEMA = `-- PostgreSQL schema (created automatically by api/index.js on the first request)
 CREATE TABLE users (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  username VARCHAR(30) NOT NULL UNIQUE,
-  name VARCHAR(60) NOT NULL,
-  phone CHAR(10) NOT NULL,
-  email VARCHAR(100) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
-  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  id SERIAL PRIMARY KEY,
+  username TEXT NOT NULL UNIQUE,
+  name TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  pass TEXT NOT NULL,            -- salted scrypt hash, never the real password
+  created TIMESTAMPTZ DEFAULT now()
 );
 CREATE TABLE donors (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  user_id INT NOT NULL UNIQUE,
-  blood_group ENUM('A+','A-','B+','B-','O+','O-','AB+','AB-') NOT NULL,
-  age TINYINT NOT NULL,
-  gender VARCHAR(10),
-  district VARCHAR(40) NOT NULL,
-  pincode CHAR(6) NOT NULL,
-  phone CHAR(10) NOT NULL,
-  organs VARCHAR(200),
+  id SERIAL PRIMARY KEY,
+  user_id INT NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+  name TEXT NOT NULL,
+  blood_group TEXT NOT NULL,
+  age SMALLINT NOT NULL,
+  gender TEXT,
+  district TEXT NOT NULL,
+  pincode TEXT NOT NULL,
+  phone TEXT NOT NULL,
+  organs JSONB DEFAULT '[]',
   last_donated DATE,
   available BOOLEAN DEFAULT TRUE,
-  status ENUM('pending','approved','rejected') DEFAULT 'pending',
-  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  INDEX (pincode), INDEX (district), INDEX (blood_group)
+  status TEXT DEFAULT 'pending',  -- pending / approved / rejected
+  created TIMESTAMPTZ DEFAULT now()
 );
 CREATE TABLE searches (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  searched_at DATETIME DEFAULT CURRENT_TIMESTAMP,
-  blood_group VARCHAR(3), district VARCHAR(40), pincode CHAR(6),
+  id SERIAL PRIMARY KEY,
+  at TIMESTAMPTZ DEFAULT now(),
+  blood_group TEXT, district TEXT, pincode TEXT,
   by_phone BOOLEAN, results INT
 );
 CREATE TABLE messages (
-  id INT AUTO_INCREMENT PRIMARY KEY,
-  name VARCHAR(60), email VARCHAR(100), message TEXT,
-  sent_at DATETIME DEFAULT CURRENT_TIMESTAMP
+  id SERIAL PRIMARY KEY,
+  name TEXT, email TEXT, message TEXT,
+  at TIMESTAMPTZ DEFAULT now()
 );`;
 
 /* ---------- constants ---------- */
@@ -257,7 +251,6 @@ const CAN_GIVE = { // recipient group -> donor groups that can give to them
 const ORGANS = ["Kidney", "Liver", "Heart", "Lungs", "Pancreas", "Cornea (eyes)", "Skin", "Bone marrow"];
 const DISTRICTS = ["Ariyalur","Chengalpattu","Chennai","Coimbatore","Cuddalore","Dharmapuri","Dindigul","Erode","Kallakurichi","Kancheepuram","Kanyakumari","Karur","Krishnagiri","Madurai","Mayiladuthurai","Nagapattinam","Namakkal","Nilgiris","Perambalur","Pudukkottai","Ramanathapuram","Ranipet","Salem","Sivaganga","Tenkasi","Thanjavur","Theni","Thoothukudi","Tiruchirappalli","Tirunelveli","Tirupathur","Tiruppur","Tiruvallur","Tiruvannamalai","Tiruvarur","Vellore","Viluppuram","Virudhunagar"];
 const GAP_DAYS = 90;
-const SAMPLE = { admin: { username: "admin", password: "Admin@123" }, user: { username: "demo", password: "User@123" } };
 
 /* ---------- helpers ---------- */
 const $ = s => document.querySelector(s);
@@ -277,97 +270,30 @@ async function hash(text, salt) {
 const fail = m => { throw new Error(m); };
 const daysAgo = n => new Date(Date.now() - n * 864e5).toISOString();
 
-/* ---------- Layer 2: SERVER (rules) ---------- */
+/* ---------- Layer 2: SERVER (runs on Vercel, see api/index.js) ---------- */
+async function api(action, data) {
+  let r;
+  try {
+    r = await fetch("/api", { method: "POST", headers: { "Content-Type": "application/json" }, credentials: "same-origin", body: JSON.stringify({ action, ...(data || {}) }) });
+  } catch (e) { throw new Error("Cannot reach the server. Check your internet connection."); }
+  let j = {};
+  try { j = await r.json(); } catch (e) {}
+  if (!r.ok) throw new Error(j.error || "Server error. Please try again.");
+  return j;
+}
 const Server = {
-  async makeUser(f, demo) {
-    const salt = uid();
-    return { id: uid(), username: f.username, name: f.name, phone: f.phone, email: f.email, salt, hash: await hash(f.password, salt), created: f.created || new Date().toISOString(), demo: !!demo };
-  },
-  async register(f) {
-    f.username = f.username.trim().toLowerCase(); f.email = f.email.trim().toLowerCase(); f.name = f.name.trim();
-    if (!/^[a-z0-9_]{3,30}$/.test(f.username)) fail("Username: 3-30 letters, numbers or underscore.");
-    if (f.name.length < 2) fail("Please enter your full name.");
-    if (!/^[6-9]\d{9}$/.test(f.phone)) fail("Enter a valid 10 digit mobile number.");
-    if (!/^\S+@\S+\.\S+$/.test(f.email)) fail("Enter a valid email address.");
-    if (f.password.length < 8) fail("Password must be at least 8 characters.");
-    if (DB.users.some(u => u.username === f.username)) fail("That username is taken.");
-    if (DB.users.some(u => u.email === f.email)) fail("This email is already registered.");
-    const u = await this.makeUser(f); DB.users.push(u); DB.save(); return u;
-  },
-  async login(id, password) {
-    id = id.trim().toLowerCase();
-    const u = DB.users.find(x => x.username === id || x.email === id);
-    if (!u || u.hash !== await hash(password, u.salt)) fail("Wrong username or password.");
-    return u;
-  },
-  async adminLogin(name, password) {
-    const a = DB.admin;
-    if (!a || a.username !== name.trim().toLowerCase() || a.hash !== await hash(password, a.salt)) fail("Wrong admin username or password.");
-  },
-  donorOf: userId => DB.donors.find(d => d.userId === userId),
-  saveDonor(user, f) {
-    const age = Number(f.age);
-    if (!GROUPS.includes(f.group)) fail("Select your blood group.");
-    if (!(age >= 18 && age <= 65)) fail("Donors must be between 18 and 65 years old.");
-    if (!f.district.trim()) fail("Enter your district.");
-    if (!/^\d{6}$/.test(f.pin)) fail("Pincode must be 6 digits.");
-    if (!/^[6-9]\d{9}$/.test(f.phone)) fail("Enter a valid 10 digit mobile number.");
-    if (f.last && new Date(f.last) > new Date()) fail("Last donation date cannot be in the future.");
-    if (!f.consent) fail("Please tick the consent box.");
-    const data = { name: user.name, group: f.group, age, gender: f.gender, district: f.district.trim(), pin: f.pin, phone: f.phone, organs: f.organs, last: f.last || "", available: !!f.available };
-    let d = this.donorOf(user.id);
-    if (d) Object.assign(d, data); else DB.donors.push(d = { id: uid(), userId: user.id, status: "pending", created: new Date().toISOString(), ...data });
-    DB.save(); return d;
-  },
   nextEligible: d => d.last ? new Date(new Date(d.last).getTime() + GAP_DAYS * 864e5) : null,
   eligibleNow(d) { const n = this.nextEligible(d); return d.available && (!n || n <= new Date()); },
-  search(q) {
-    const phone = q.phone.replace(/\D/g, ""), district = q.district.trim().toLowerCase();
-    if (!q.group && !district && !q.pin && !phone) fail("Enter at least one detail: pincode, district, contact number or blood group.");
-    if (q.pin && !/^\d{6}$/.test(q.pin)) fail("Pincode must be 6 digits.");
-    if (phone && phone.length !== 10) fail("Contact number must be 10 digits.");
-    let out = DB.donors.filter(d => d.status === "approved");
-    if (phone) out = out.filter(d => d.phone === phone);
-    const wanted = q.group ? (q.compatible ? CAN_GIVE[q.group] : [q.group]) : null;
-    if (wanted) out = out.filter(d => wanted.includes(d.group));
-    if (q.organ) out = out.filter(d => d.organs.includes(q.organ));
-    if (q.pin || district) out = out.filter(d => d.pin === q.pin || (q.pin && d.pin.slice(0, 3) === q.pin.slice(0, 3)) || (district && d.district.toLowerCase() === district));
-    const score = d => (d.pin === q.pin ? 6 : q.pin && d.pin.slice(0, 3) === q.pin.slice(0, 3) ? 3 : 0) + (district && d.district.toLowerCase() === district ? 2 : 0) + (d.group === q.group ? 2 : 0) + (this.eligibleNow(d) ? 4 : 0);
-    out.sort((a, b) => score(b) - score(a));
-    DB.searches.push({ id: uid(), at: new Date().toISOString(), group: q.group, district: q.district.trim(), pin: q.pin, byPhone: !!phone, results: out.length });
-    DB.save(); return out;
-  },
-  stats() {
-    const ok = DB.donors.filter(d => d.status === "approved");
-    return { users: DB.users.length, donors: DB.donors.length, approved: ok.length, pending: DB.donors.filter(d => d.status === "pending").length, searches: DB.searches.length, visits: DB.visits, messages: DB.messages.length, districts: new Set(ok.map(d => d.district.toLowerCase())).size };
-  },
-  deleteUser(id) { DB.users = DB.users.filter(u => u.id !== id); DB.donors = DB.donors.filter(d => d.userId !== id); DB.save(); },
-  async seed() {
-    const names = [["Arun Kumar", "O+", "Krishnagiri", "635001"], ["Priya S", "A+", "Krishnagiri", "635109"], ["Karthik R", "B+", "Krishnagiri", "635109"], ["Divya M", "O-", "Dharmapuri", "636701"], ["Suresh B", "AB+", "Salem", "636001"], ["Meena L", "A-", "Salem", "636007"], ["Vignesh T", "B-", "Chennai", "600001"], ["Lakshmi N", "O+", "Chennai", "600042"], ["Ramesh P", "A+", "Coimbatore", "641001"], ["Anitha K", "B+", "Madurai", "625001"], ["Naveen J", "O+", "Erode", "638001"], ["Sangeetha V", "AB-", "Vellore", "632001"], ["Manoj D", "A+", "Tiruchirappalli", "620001"], ["Kavya R", "O+", "Hosur", "635109"]];
-    const hasDemo = DB.donors.some(d => d.demo);
-    if (hasDemo) return;
-    const dummyUser = await this.makeUser({ username: "demo", name: "Demo User", phone: "9000000000", email: "demo@bloodlink.in", password: SAMPLE.user.password, created: daysAgo(6) }, true);
-    if (!DB.users.some(u => u.username === "demo")) DB.users.push(dummyUser);
-    for (const [i, [name, group, district, pin]] of names.entries()) {
-      const u = await this.makeUser({ username: "donor" + (i + 1), name, phone: "90000000" + String(i + 10), email: "donor" + (i + 1) + "@example.com", password: uid() + uid(), created: daysAgo(i % 7) }, true);
-      DB.users.push(u);
-      DB.donors.push({ id: uid(), userId: u.id, name, group, age: 22 + i, gender: i % 2 ? "Female" : "Male", district, pin, phone: u.phone, organs: i % 4 === 0 ? ["Cornea (eyes)"] : i % 5 === 0 ? ["Kidney", "Cornea (eyes)"] : [], last: i % 3 === 0 ? daysAgo(30).slice(0, 10) : "", available: true, status: i === 13 ? "pending" : "approved", created: daysAgo(i % 7), demo: true });
-    }
-    DB.save();
-  },
-  removeDemo() {
-    const ids = new Set(DB.users.filter(u => u.demo).map(u => u.id));
-    DB.users = DB.users.filter(u => !ids.has(u.id)); DB.donors = DB.donors.filter(d => !ids.has(d.userId)); DB.save();
-  },
-  csv(rows) { return rows.map(r => r.map(v => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(",")).join("\n"); }
+  csv(rows) {
+    const cell = v => { let t = String(v ?? ""); if (/^[=+\-@]/.test(t)) t = "'" + t; return '"' + t.replace(/"/g, '""') + '"'; };
+    return rows.map(r => r.map(cell).join(",")).join("\n");
+  }
 };
 
-/* ---------- session ---------- */
-const Session = {
-  user: () => DB.users.find(u => u.id === sessionStorage.getItem("bl_user")) || null,
-  admin: () => sessionStorage.getItem("bl_admin") === "1",
-  set(k, v) { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); }
-};
+/* what the page knows about the server right now */
+let ME = null, ISADMIN = false;
+let PUB = { stats: { approved: 0, districts: 0, users: 0, searches: 0 }, settings: { ownerName: "", ownerRole: "", ownerEdu: "", contactEmail: "", contactPhone: "" } };
+let ADM = { users: [], donors: [], searches: [], messages: [], adminUser: "", stats: { users: 0, donors: 0, approved: 0, pending: 0, searches: 0, visits: 0, messages: 0, districts: 0 } };
 
 /* ---------- Layer 3: FRONTEND ---------- */
 let found = null, lastQuery = null, notice = "", flash = "", jump = "", adminTab = "dashboard", revealed = new Set(), accountEdit = false;
@@ -409,7 +335,13 @@ const tile = (icon, val, label, color, i = 0) => `<div class="stat rv" style="--
 const opts = (list, sel) => list.map(v => `<option ${v === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
 const msg = (t, good) => t ? `<div class="msg ${good ? "good" : ""}" role="alert">${esc(t)}</div>` : "";
 
-function render() {
+async function load() {
+  const b = await api("boot");
+  ME = b.me; ISADMIN = b.admin; PUB.stats = b.stats; PUB.settings = b.settings;
+  if (route().startsWith("/admin") && ISADMIN) ADM = await api("adminData");
+}
+async function render() {
+  try { await load(); } catch (e) { notice = notice || e.message; }
   if (!jump) window.scrollTo(0, 0);
   route().startsWith("/admin") ? renderAdmin() : renderSite();
   afterRender();
@@ -428,8 +360,7 @@ function afterRender() {
 
 /* ===== USER SITE ===== */
 function renderSite() {
-  const r = route(), u = Session.user();
-  if (!sessionStorage.getItem("bl_visit")) { DB.visits++; DB.save(); sessionStorage.setItem("bl_visit", "1"); }
+  const r = route(), u = ME;
   const links = [["/", "Find Donor"], ["/donate", "Become a Donor"], ["/about", "About"], ["/contact", "Contact"]];
   const pages = { "/": pageHome, "/donate": pageDonate, "/about": pageAbout, "/contact": pageContact, "/login": pageLogin, "/account": pageAccount };
   const page = (pages[r] || pageHome)(u);
@@ -445,11 +376,11 @@ function renderSite() {
     <div>${brand}<p style="margin-top:12px">A verified network of volunteer blood and organ donors. Search by pincode, district or phone number.</p></div>
     <div><h3>Quick links</h3>${links.map(([p, t]) => `<a href="#${p}">${t}</a>`).join("")}<a href="#/login">Login / Register</a></div>
     <div><h3>In an emergency</h3><p>Ambulance: <b style="color:#fff">108</b><br>Health helpline: <b style="color:#fff">104</b></p><p class="hint" style="color:#9bb0c1">Organ donation is arranged only through hospitals and NOTTO / TRANSTAN.</p></div>
-  </div><div class="bt"><span>&copy; ${new Date().getFullYear()} BloodLink. Built by ${esc(DB.settings.ownerName)}, ${esc(DB.settings.ownerRole)}.</span><span>BloodLink only connects people. It gives no medical advice. <a href="#/admin" style="display:inline">Admin</a></span></div></div></footer>`;
+  </div><div class="bt"><span>&copy; ${new Date().getFullYear()} BloodLink. Built by ${esc(PUB.settings.ownerName)}, ${esc(PUB.settings.ownerRole)}.</span><span>BloodLink only connects people. It gives no medical advice. <a href="#/admin" style="display:inline">Admin</a></span></div></div></footer>`;
 }
 
 function pageHome() {
-  const s = Server.stats(), q = lastQuery || { group: "", district: "", pin: "", phone: "", organ: "", compatible: true };
+  const s = PUB.stats, q = lastQuery || { group: "", district: "", pin: "", phone: "", organ: "", compatible: true };
   const badges = [["O- Available", "#1f9d6b", "top:6%;left:-18%;animation-delay:0s"], ["A+ nearby", "#e8473f", "top:46%;right:-24%;animation-delay:1.4s"], ["Verified donor", "#2b7bd6", "bottom:2%;left:-6%;animation-delay:2.6s"]];
   return `
   <section class="hero">
@@ -499,7 +430,7 @@ function pageHome() {
   <section class="wrap" style="margin-top:10px"><div class="cta"><div><h2>Your blood group may be the one someone is searching for today.</h2><p style="color:#ffe3e6">Registering takes about a minute. We only show your phone number to logged-in members.</p><a class="btn white" href="#/donate">Register as a donor</a></div>${amb()}</div></section>`;
 }
 function results() {
-  const u = Session.user();
+  const u = ME;
   if (!found.length) return `<div class="card"><h3>No donors found</h3><p class="muted" style="margin:0">Try a nearby pincode, search by district only, or tick "compatible blood groups". You can also <a href="#/donate">register as a donor</a> yourself.</p></div>`;
   return `<h2 class="rh">${found.length} donor${found.length > 1 ? "s" : ""} found</h2>
   ${u ? "" : `<p class="muted">Donor phone numbers are hidden. <a href="#/login">Log in</a> to see them.</p>`}
@@ -510,7 +441,7 @@ function results() {
       <div><span class="tag ok">Verified</span>${ok ? '<span class="tag ok">Available to donate</span>' : d.available ? `<span class="tag warn">Donated recently, eligible from ${fmt(n)}</span>` : '<span class="tag bad">Not available now</span>'}
       ${d.organs.map(o => `<span class="tag">${esc(o)} pledge</span>`).join("")}</div>
       ${u ? `<div><b>${esc(d.phone)}</b> &nbsp; <a href="tel:${esc(d.phone)}">Call</a> &middot; <a target="_blank" rel="noopener" href="https://wa.me/91${esc(d.phone)}">WhatsApp</a></div>`
-          : `<div class="muted">Phone: ${mask(d.phone)} <a href="#/login">Log in to view</a></div>`}
+          : `<div class="muted">Phone: ${esc(d.phone)} <a href="#/login">Log in to view</a></div>`}
     </div>`;
   }).join("")}</div>`;
 }
@@ -521,7 +452,6 @@ function pageLogin(u) {
   return `<section class="page"><div class="auth">
     <div class="art2">${ecgPath}<h2>Every donor is someone's hero.</h2><p>Register once. When a family nearby needs your blood group, they can find you in seconds.</p><div class="road">${amb()}</div></div>
     <div class="fm">
-      <div class="sample"><b>Sample login for testing</b><br>Username: <code>${SAMPLE.user.username}</code> &nbsp; Password: <code>${SAMPLE.user.password}</code></div>
       <div class="seg"><button class="${reg ? "" : "on"}" data-act="tab" data-v="login">Login</button><button class="${reg ? "on" : ""}" data-act="tab" data-v="reg">Register</button></div>
       ${msg(notice)}
       ${reg ? `<form data-form="register" novalidate class="grid">
@@ -540,9 +470,9 @@ function pageLogin(u) {
 
 function pageDonate(u) {
   if (!u) return `<section class="page"><div class="wrap"><div class="card"><h2>Become a donor</h2><p>Please <a href="#/login">log in or register</a> first. It takes one minute.</p></div></div></section>`;
-  const d = Server.donorOf(u.id) || { group: "", age: "", gender: "Male", district: "", pin: "", phone: u.phone, organs: [], last: "", available: true };
+  const d = ME.donor || { group: "", age: "", gender: "Male", district: "", pin: "", phone: u.phone, organs: [], last: "", available: true };
   return `<section class="page"><div class="wrap">
-    <h2>${Server.donorOf(u.id) ? "Update your donor profile" : "Become a donor"}</h2>
+    <h2>${ME.donor ? "Update your donor profile" : "Become a donor"}</h2>
     <p class="muted">Your profile is shown in search only after admin approval. Your phone number is visible only to logged-in members.</p>
     ${msg(notice)}
     <form class="card grid" data-form="donor" novalidate>
@@ -565,7 +495,7 @@ function pageDonate(u) {
 
 function pageAccount(u) {
   if (!u) { go("/login"); return ""; }
-  const d = Server.donorOf(u.id);
+  const d = ME.donor;
   return `<section class="page"><div class="wrap">
     <h2>My account</h2>${msg(notice, true)}
     <div class="two2">
@@ -578,7 +508,7 @@ function pageAccount(u) {
 }
 
 function pageAbout() {
-  const s = DB.settings;
+  const s = PUB.settings;
   return `<section class="page"><div class="wrap" style="max-width:820px">
     <h1>About BloodLink</h1>
     <p>Finding blood in an emergency usually means a lot of phone calls and forwarded messages. BloodLink keeps a verified list of volunteer donors so that anyone can search by <b>pincode, district or phone number</b> and reach a matching donor quickly.</p>
@@ -597,7 +527,7 @@ function pageAbout() {
 }
 
 function pageContact() {
-  const s = DB.settings;
+  const s = PUB.settings;
   return `<section class="page"><div class="wrap"><h1>Contact us</h1><div class="two2">
     <form class="card grid" style="grid-template-columns:1fr" data-form="contact" novalidate>${msg(notice, true)}
       <label>Your name<input name="name" required></label><label>Email<input name="email" type="email" required></label>
@@ -609,9 +539,9 @@ function pageContact() {
 
 /* ===== ADMIN SITE ===== */
 function renderAdmin() {
-  if (!Session.admin()) {
+  if (!ISADMIN) {
     $("#app").innerHTML = `<div class="auth" style="margin-top:8vh"><div class="art2">${ecgPath}<a class="brand" href="#/" style="color:#fff;margin-bottom:22px"><span class="lg">${logo}</span><span class="t">BloodLink<small style="color:#a9d3da">Admin console</small></span></a><h2>Manage donors, users and searches.</h2><p>See how many people use the website and approve new donors.</p><div class="road">${amb()}</div></div>
-      <div class="fm"><div class="sample"><b>Sample admin login</b><br>Username: <code>${SAMPLE.admin.username}</code> &nbsp; Password: <code>${SAMPLE.admin.password}</code><br><span class="hint">Change it in Settings after you log in.</span></div>
+      <div class="fm">
       <form class="grid" data-form="adminlogin" novalidate>${msg(notice)}
         <label>Username<input name="username" autocomplete="username"></label>
         <label>Password<input name="password" type="password" autocomplete="current-password"></label>
@@ -628,12 +558,12 @@ function renderAdmin() {
 }
 const bars = (pairs, max, color) => `<div class="bars" style="--bc:${color || "#0e8a94"}">${pairs.map(([k, v]) => `<div><span class="n">${esc(k)}</span><span class="tr"><i style="width:${Math.max(3, v / (max || 1) * 100)}%"></i></span><b>${v}</b></div>`).join("")}</div>`;
 function adDash() {
-  const s = Server.stats(), o = DB.settings;
-  const bg = GROUPS.map(g => [g, DB.donors.filter(d => d.group === g).length]);
-  const dc = {}; DB.donors.forEach(d => { dc[d.district] = (dc[d.district] || 0) + 1; });
+  const s = ADM.stats, o = PUB.settings;
+  const bg = GROUPS.map(g => [g, ADM.donors.filter(d => d.group === g).length]);
+  const dc = {}; ADM.donors.forEach(d => { dc[d.district] = (dc[d.district] || 0) + 1; });
   const top = Object.entries(dc).sort((a, b) => b[1] - a[1]).slice(0, 6);
-  const days = [...Array(7)].map((_, i) => { const t = new Date(Date.now() - (6 - i) * 864e5).toDateString(); return [new Date(t).toLocaleDateString("en-IN", { weekday: "short", day: "numeric" }), DB.users.filter(u => new Date(u.created).toDateString() === t).length]; });
-  const organ = DB.donors.filter(d => d.organs.length).length;
+  const days = [...Array(7)].map((_, i) => { const t = new Date(Date.now() - (6 - i) * 864e5).toDateString(); return [new Date(t).toLocaleDateString("en-IN", { weekday: "short", day: "numeric" }), ADM.users.filter(u => new Date(u.created).toDateString() === t).length]; });
+  const organ = ADM.donors.filter(d => d.organs.length).length;
   return `<div class="welcome">${ecgPath}<div class="av">${esc(o.ownerName[0])}</div><div><h2>Welcome back, ${esc(o.ownerName.split(" ")[0])}</h2><span>${esc(o.ownerRole)}, ${esc(o.ownerEdu)}${o.contactEmail ? " - " + esc(o.contactEmail) : ""}${o.contactPhone ? " - " + esc(o.contactPhone) : ""} &nbsp;|&nbsp; ${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span></div></div>
   <div class="stats">
     ${tile("eye", s.visits, "Website visits", "#0e8a94", 0)}${tile("users", s.users, "Registered users", "#2b7bd6", 1)}${tile("heart", s.donors, "Total donors", "#d42a3a", 2)}${tile("check", s.approved, "Approved donors", "#1b8a4b", 3)}
@@ -643,67 +573,65 @@ function adDash() {
     <div class="card"><h3>Top districts</h3>${top.length ? bars(top, top[0][1], "#0e8a94") : '<p class="muted">No data yet.</p>'}</div>
     <div class="card"><h3>New users, last 7 days</h3>${bars(days, Math.max(1, ...days.map(x => x[1])), "#2b7bd6")}</div>
   </div>
-  <p class="hint">Visits are counted once per browser session. All figures come from this browser's database.</p>`;
+  <p class="hint">Visits are counted once per browser session. All figures come from the live database.</p>`;
 }
 function adUsers() {
-  return `<h2>Users (${DB.users.length})</h2><div class="tw"><table><thead><tr><th>Name</th><th>Username</th><th>Phone</th><th>Email</th><th>Joined</th><th>Donor</th><th></th></tr></thead><tbody>
-  ${DB.users.map(u => `<tr><td>${esc(u.name)}${u.demo ? ' <span class="tag">demo</span>' : ""}</td><td>${esc(u.username)}</td><td>${esc(u.phone)}</td><td>${esc(u.email)}</td><td>${fmt(u.created)}</td><td>${Server.donorOf(u.id) ? "Yes" : "-"}</td><td><button class="btn grey sm" data-act="deluser" data-id="${u.id}">Delete</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">No users yet.</td></tr>'}
+  return `<h2>Users (${ADM.users.length})</h2><div class="tw"><table><thead><tr><th>Name</th><th>Username</th><th>Phone</th><th>Email</th><th>Joined</th><th>Donor</th><th></th></tr></thead><tbody>
+  ${ADM.users.map(u => `<tr><td>${esc(u.name)}${u.demo ? ' <span class="tag">demo</span>' : ""}</td><td>${esc(u.username)}</td><td>${esc(u.phone)}</td><td>${esc(u.email)}</td><td>${fmt(u.created)}</td><td>${ADM.donors.some(x => x.userId === u.id) ? "Yes" : "-"}</td><td><button class="btn grey sm" data-act="deluser" data-id="${u.id}">Delete</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">No users yet.</td></tr>'}
   </tbody></table></div><p class="hint">Passwords are stored only as salted hashes. Nobody, including the admin, can read them.</p>
   <button class="btn ghost sm" data-act="csv" data-v="users">Download CSV</button>`;
 }
 function adDonors() {
-  return `<h2>Donors (${DB.donors.length})</h2><div class="tw"><table><thead><tr><th>Name</th><th>Group</th><th>District / Pin</th><th>Phone</th><th>Organs</th><th>Status</th><th></th></tr></thead><tbody>
-  ${DB.donors.map(d => `<tr><td>${esc(d.name)}${d.demo ? ' <span class="tag">demo</span>' : ""}</td><td><b>${esc(d.group)}</b></td><td>${esc(d.district)} ${esc(d.pin)}</td><td>${esc(d.phone)}</td><td>${esc(d.organs.join(", ") || "-")}</td>
+  return `<h2>Donors (${ADM.donors.length})</h2><div class="tw"><table><thead><tr><th>Name</th><th>Group</th><th>District / Pin</th><th>Phone</th><th>Organs</th><th>Status</th><th></th></tr></thead><tbody>
+  ${ADM.donors.map(d => `<tr><td>${esc(d.name)}${d.demo ? ' <span class="tag">demo</span>' : ""}</td><td><b>${esc(d.group)}</b></td><td>${esc(d.district)} ${esc(d.pin)}</td><td>${esc(d.phone)}</td><td>${esc(d.organs.join(", ") || "-")}</td>
   <td><span class="tag ${d.status === "approved" ? "ok" : d.status === "pending" ? "warn" : "bad"}">${esc(d.status)}</span></td>
   <td style="white-space:nowrap">${d.status !== "approved" ? `<button class="btn sm" data-act="dstatus" data-v="approved" data-id="${d.id}">Approve</button> ` : ""}${d.status !== "rejected" ? `<button class="btn grey sm" data-act="dstatus" data-v="rejected" data-id="${d.id}">Reject</button> ` : ""}<button class="btn grey sm" data-act="deldonor" data-id="${d.id}">Delete</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">No donors yet.</td></tr>'}
   </tbody></table></div><button class="btn ghost sm" data-act="csv" data-v="donors">Download CSV</button>`;
 }
 function adSearches() {
-  return `<h2>Search log (${DB.searches.length})</h2><div class="tw"><table><thead><tr><th>When</th><th>Pincode</th><th>District</th><th>Group</th><th>By phone</th><th>Results</th></tr></thead><tbody>
-  ${[...DB.searches].reverse().slice(0, 200).map(x => `<tr><td>${fmtT(x.at)}</td><td>${esc(x.pin || "-")}</td><td>${esc(x.district || "-")}</td><td>${esc(x.group || "-")}</td><td>${x.byPhone ? "Yes" : "-"}</td><td>${x.results}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">No searches yet.</td></tr>'}</tbody></table></div>
+  return `<h2>Search log (${ADM.searches.length})</h2><div class="tw"><table><thead><tr><th>When</th><th>Pincode</th><th>District</th><th>Group</th><th>By phone</th><th>Results</th></tr></thead><tbody>
+  ${[...ADM.searches].reverse().slice(0, 200).map(x => `<tr><td>${fmtT(x.at)}</td><td>${esc(x.pin || "-")}</td><td>${esc(x.district || "-")}</td><td>${esc(x.group || "-")}</td><td>${x.byPhone ? "Yes" : "-"}</td><td>${x.results}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">No searches yet.</td></tr>'}</tbody></table></div>
   <p class="hint">Searches with zero results show where we need more donors.</p>`;
 }
 function adMessages() {
-  return `<h2>Messages (${DB.messages.length})</h2>${[...DB.messages].reverse().map(m => `<div class="card"><b>${esc(m.name)}</b> &lt;${esc(m.email)}&gt; <span class="hint">${fmtT(m.at)}</span><p style="margin:6px 0 0;white-space:pre-wrap">${esc(m.message)}</p><button class="btn grey sm" data-act="delmsg" data-id="${m.id}">Delete</button></div>`).join("") || '<p class="muted">No messages yet.</p>'}`;
+  return `<h2>Messages (${ADM.messages.length})</h2>${[...ADM.messages].reverse().map(m => `<div class="card"><b>${esc(m.name)}</b> &lt;${esc(m.email)}&gt; <span class="hint">${fmtT(m.at)}</span><p style="margin:6px 0 0;white-space:pre-wrap">${esc(m.message)}</p><button class="btn grey sm" data-act="delmsg" data-id="${m.id}">Delete</button></div>`).join("") || '<p class="muted">No messages yet.</p>'}`;
 }
 function adDatabase() {
-  const t = [["users", DB.users.length], ["donors", DB.donors.length], ["searches", DB.searches.length], ["messages", DB.messages.length]];
+  const t = [["users", ADM.users.length], ["donors", ADM.donors.length], ["searches", ADM.searches.length], ["messages", ADM.messages.length]];
   return `<h2>Database</h2><div class="stats">${t.map(([n, c], i) => tile("grid", c, n + " rows", ["#0e8a94", "#d42a3a", "#2b7bd6", "#f5a524"][i], i)).join("")}</div>
-  <p>Tables are stored in this browser. For a shared live website, run the SQL below on a MySQL server.</p><pre>${esc(SCHEMA)}</pre>
+  <p>Your data is stored in the Neon Postgres database. The server creates these tables automatically.</p><pre>${esc(SCHEMA)}</pre>
   <button class="btn ghost sm" data-act="sql">Download schema.sql</button> <button class="btn ghost sm" data-act="backup">Download backup (JSON)</button>`;
 }
 function adSettings() {
-  const s = DB.settings;
+  const s = PUB.settings;
   return `<h2>Settings</h2><div class="two2">
   <form class="card grid" style="grid-template-columns:1fr" data-form="owner" novalidate><h3>Owner details (shown on About and Contact)</h3>
     <label>Name<input name="ownerName" value="${esc(s.ownerName)}"></label><label>Role<input name="ownerRole" value="${esc(s.ownerRole)}"></label>
     <label>Education<input name="ownerEdu" value="${esc(s.ownerEdu)}"></label><label>Contact email<input name="contactEmail" value="${esc(s.contactEmail)}"></label>
     <label>Contact phone<input name="contactPhone" value="${esc(s.contactPhone)}"></label><button class="btn">Save</button></form>
   <div><form class="card grid" style="grid-template-columns:1fr" data-form="adminpass" novalidate><h3>Change admin login</h3>
-    <label>New username<input name="username" value="${esc(DB.admin.username)}"></label><label>New password <span class="hint">(min 8)</span><input name="password" type="password" autocomplete="new-password"></label><button class="btn">Update</button></form>
-  <div class="card"><h3>Demo data</h3><p class="muted">Sample donors used for testing.</p>
-    <button class="btn ghost sm" data-act="seed">Load demo data</button> <button class="btn grey sm" data-act="unseed">Remove demo data</button>
-    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><button class="btn grey sm" data-act="reset">Erase everything</button></div></div></div>`;
+    <label>New username<input name="username" value="${esc(ADM.adminUser)}"></label><label>New password <span class="hint">(min 8)</span><input name="password" type="password" autocomplete="new-password"></label><button class="btn">Update</button></form></div></div>`;
 }
 function download(name, text, type) {
   const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: type || "text/plain" })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
 /* ===== events ===== */
-const run = async fn => { notice = ""; try { await fn(); } catch (e) { notice = e.message; } render(); };
+const run = async fn => { notice = ""; try { await fn(); } catch (e) { notice = e.message; } await render(); };
 document.addEventListener("submit", e => {
   const form = e.target.closest("[data-form]"); if (!form) return;
   e.preventDefault();
   const f = Object.fromEntries(new FormData(form)), kind = form.dataset.form;
+  const btn = form.querySelector("button.btn"); if (btn) btn.disabled = true;
   run(async () => {
-    if (kind === "search") { lastQuery = { group: f.group, district: f.district || "", pin: f.pin.trim(), phone: f.phone.trim(), organ: f.organ, compatible: !!f.compatible }; found = Server.search(lastQuery); jump = "#results"; }
-    if (kind === "login") { Session.set("bl_user", (await Server.login(f.id, f.password)).id); go("/"); }
-    if (kind === "register") { Session.set("bl_user", (await Server.register(f)).id); sessionStorage.removeItem("bl_tab"); go("/donate"); toast("Account created. You can become a donor now."); }
-    if (kind === "donor") { Server.saveDonor(Session.user(), { ...f, organs: [...form.querySelectorAll("[name=organ]:checked")].map(x => x.value), available: !!f.available, consent: !!f.consent }); flash = "Donor profile saved. It will appear in search after admin approval."; go("/account"); }
-    if (kind === "contact") { if (!f.name.trim() || !/^\S+@\S+\.\S+$/.test(f.email) || !f.message.trim()) fail("Fill in your name, a valid email and a message."); DB.messages.push({ id: uid(), at: new Date().toISOString(), name: f.name.trim(), email: f.email.trim(), message: f.message.trim() }); DB.save(); notice = "Thank you. Your message has been sent."; }
-    if (kind === "adminlogin") { await Server.adminLogin(f.username, f.password); Session.set("bl_admin", "1"); }
-    if (kind === "owner") { Object.assign(DB.settings, Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()]))); DB.save(); notice = "Saved."; }
-    if (kind === "adminpass") { const n = f.username.trim().toLowerCase(); if (!/^[a-z0-9_]{3,30}$/.test(n)) fail("Username: 3-30 letters or numbers."); if (f.password.length < 8) fail("Password must be at least 8 characters."); const salt = uid(); DB.admin = { username: n, salt, hash: await hash(f.password, salt) }; DB.save(); notice = "Admin login updated."; }
+    if (kind === "search") { lastQuery = { group: f.group, district: f.district || "", pin: (f.pin || "").trim(), phone: (f.phone || "").trim(), organ: f.organ, compatible: !!f.compatible }; found = await api("search", lastQuery); jump = "#results"; }
+    if (kind === "login") { await api("login", { id: f.id, password: f.password }); go("/"); }
+    if (kind === "register") { await api("register", f); sessionStorage.removeItem("bl_tab"); go("/donate"); toast("Account created. You can become a donor now."); }
+    if (kind === "donor") { await api("saveDonor", { ...f, organs: [...form.querySelectorAll("[name=organ]:checked")].map(x => x.value), available: !!f.available, consent: !!f.consent }); flash = "Donor profile saved. It will appear in search after admin approval."; go("/account"); }
+    if (kind === "contact") { if (!f.name.trim() || !/^\S+@\S+\.\S+$/.test(f.email) || !f.message.trim()) fail("Fill in your name, a valid email and a message."); await api("contact", f); notice = "Thank you. Your message has been sent."; }
+    if (kind === "adminlogin") { await api("adminLogin", { username: f.username, password: f.password }); }
+    if (kind === "owner") { await api("saveSettings", f); notice = "Saved."; }
+    if (kind === "adminpass") { await api("adminCredentials", { username: f.username, password: f.password }); notice = "Admin login updated."; }
   });
 });
 document.addEventListener("click", e => {
@@ -711,30 +639,23 @@ document.addEventListener("click", e => {
   const { act, id, v } = b.dataset;
   if (act === "tab") { sessionStorage.setItem("bl_tab", v === "reg" ? "reg" : ""); notice = ""; return render(); }
   if (act === "atab") { adminTab = v; notice = ""; e.preventDefault(); return render(); }
-  if (act === "logout") { Session.set("bl_user", null); found = null; go("/"); return render(); }
-  if (act === "alogout") { Session.set("bl_admin", null); e.preventDefault(); return render(); }
-  if (act === "withdraw" && confirm("Remove your donor profile?")) { DB.donors = DB.donors.filter(d => d.userId !== Session.user().id); DB.save(); notice = "Donor profile removed."; return render(); }
-  if (act === "dstatus") { DB.donors.find(d => d.id === id).status = v; DB.save(); notice = "Donor " + v + "."; }
-  if (act === "deldonor" && confirm("Delete this donor?")) { DB.donors = DB.donors.filter(d => d.id !== id); DB.save(); notice = "Donor deleted."; }
-  if (act === "deluser" && confirm("Delete this user and their donor profile?")) { Server.deleteUser(id); notice = "User deleted."; }
-  if (act === "delmsg") { DB.messages = DB.messages.filter(m => m.id !== id); DB.save(); }
-  if (act === "csv") download(v + ".csv", v === "users" ? Server.csv([["Name", "Username", "Phone", "Email", "Joined"], ...DB.users.map(u => [u.name, u.username, u.phone, u.email, u.created])]) : Server.csv([["Name", "Blood group", "District", "Pincode", "Phone", "Organs", "Status"], ...DB.donors.map(d => [d.name, d.group, d.district, d.pin, d.phone, d.organs.join("; "), d.status])]), "text/csv");
-  if (act === "sql") download("schema.sql", SCHEMA);
-  if (act === "backup") download("bloodlink-backup.json", JSON.stringify({ ...DB, users: DB.users.map(({ salt, hash, ...u }) => u) }, null, 2), "application/json");
-  if (act === "seed") return run(async () => { await Server.seed(); notice = "Demo data loaded."; });
-  if (act === "unseed") { Server.removeDemo(); notice = "Demo data removed."; }
-  if (act === "reset" && confirm("Erase ALL users, donors and logs?")) { localStorage.removeItem(KEY); location.reload(); return; }
-  render();
+  if (act === "logout") return run(async () => { await api("logout"); found = null; go("/"); });
+  if (act === "alogout") { e.preventDefault(); return run(async () => { await api("adminLogout"); }); }
+  if (act === "withdraw") { if (confirm("Remove your donor profile?")) run(async () => { await api("withdraw"); notice = "Donor profile removed."; }); return; }
+  if (act === "dstatus") return run(async () => { await api("setStatus", { id, status: v }); notice = "Donor " + v + "."; });
+  if (act === "deldonor") { if (confirm("Delete this donor?")) run(async () => { await api("deleteDonor", { id }); notice = "Donor deleted."; }); return; }
+  if (act === "deluser") { if (confirm("Delete this user and their donor profile?")) run(async () => { await api("deleteUser", { id }); notice = "User deleted."; }); return; }
+  if (act === "delmsg") return run(async () => { await api("deleteMessage", { id }); });
+  if (act === "csv") { download(v + ".csv", v === "users" ? Server.csv([["Name", "Username", "Phone", "Email", "Joined"], ...ADM.users.map(u => [u.name, u.username, u.phone, u.email, u.created])]) : Server.csv([["Name", "Blood group", "District", "Pincode", "Phone", "Organs", "Status"], ...ADM.donors.map(d => [d.name, d.group, d.district, d.pin, d.phone, d.organs.join("; "), d.status])]), "text/csv"); return; }
+  if (act === "sql") { download("schema.sql", SCHEMA); return; }
+  if (act === "backup") { download("bloodlink-backup.json", JSON.stringify({ users: ADM.users, donors: ADM.donors, searches: ADM.searches, messages: ADM.messages }, null, 2), "application/json"); return; }
 });
 window.addEventListener("hashchange", () => { notice = flash; flash = ""; render(); });
 
 /* ---------- start ---------- */
 (async function init() {
-  DB.load();
-  if (!DB.admin) { const salt = uid(); DB.admin = { username: SAMPLE.admin.username, salt, hash: await hash(SAMPLE.admin.password, salt) }; }
-  if (!DB.users.length && !DB.donors.length) await Server.seed();
-  DB.save();
-  render();
+  try { if (!sessionStorage.getItem("bl_visit")) { sessionStorage.setItem("bl_visit", "1"); api("visit").catch(() => {}); } } catch (e) {}
+  await render();
 })();
 </script>
 </body>

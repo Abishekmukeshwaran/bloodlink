@@ -1,0 +1,9 @@
+{
+  "name": "bloodlink",
+  "version": "1.0.0",
+  "private": true,
+  "description": "BloodLink - blood and organ donor finder",
+  "dependencies": {
+    "@neondatabase/serverless": "^1.0.0"
+  }
+}
