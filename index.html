@@ -1,0 +1,741 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>BloodLink | Blood &amp; Organ Donor Finder</title>
+<meta name="description" content="Find registered blood and organ donors by pincode, district or contact number.">
+<style>
+:root{--navy:#0b2a4a;--navy2:#0f4c75;--teal:#0e8a94;--teal-d:#0a6e77;--tealbg:#e4f5f6;--red:#d42a3a;--red-d:#a81a28;--redbg:#fdecee;--ink:#14212e;--mut:#5b6b7a;--line:#dae4ec;--bg:#f1f6f9;--ok:#1b8a4b;--warn:#b86e00;--amber:#f5a524}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;font:15px/1.6 "Segoe UI",system-ui,-apple-system,Roboto,Arial,sans-serif;color:var(--ink);background:var(--bg)}
+a{color:var(--red);text-decoration:none}a:hover{text-decoration:underline}
+h1,h2,h3{line-height:1.2;margin:0 0 .5em;letter-spacing:-.01em}
+h1{font-size:clamp(30px,4.6vw,50px);font-weight:800}h2{font-size:24px}h3{font-size:17px}
+p{margin:0 0 1em}
+.wrap{width:min(1100px,100% - 32px);margin-inline:auto}
+:focus-visible{outline:3px solid #ffb02e;outline-offset:2px}
+@keyframes blink{50%{opacity:.25}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@keyframes pulse{0%{box-shadow:0 0 0 0 color-mix(in srgb,var(--g,var(--red)) 55%,transparent)}70%,100%{box-shadow:0 0 0 14px transparent}}
+@keyframes beat{0%,50%,100%{transform:scale(1)}10%,30%{transform:scale(1.1)}20%{transform:scale(1)}}
+@keyframes ping{0%{transform:scale(.55);opacity:.8}100%{transform:scale(1.25);opacity:0}}
+@keyframes float{50%{transform:translateY(-9px)}}
+@keyframes drift{0%{transform:translateY(0) rotate(0);opacity:0}10%{opacity:.55}100%{transform:translateY(-640px) rotate(25deg);opacity:0}}
+@keyframes draw{0%{stroke-dashoffset:1700;opacity:1}70%{stroke-dashoffset:0;opacity:1}100%{stroke-dashoffset:0;opacity:0}}
+@keyframes lane{to{background-position:-68px 0}}
+@keyframes drive{to{transform:translateX(calc(100vw + 330px))}}
+@keyframes drive2{to{transform:translateX(760px)}}
+@keyframes bump{50%{transform:translateY(-1.6px)}}
+@keyframes sa{0%,100%{opacity:1}50%{opacity:.12}}
+@keyframes sb{0%,100%{opacity:.12}50%{opacity:1}}
+@keyframes grow{from{transform:scaleX(0)}}
+@keyframes rise{from{opacity:0;transform:translateY(16px)}to{opacity:1;transform:none}}
+.rv{opacity:0;animation:rise .5s ease forwards;animation-delay:calc(var(--i,0)*70ms)}
+/* top bar and header */
+.emg{background:linear-gradient(90deg,var(--red-d),var(--red));color:#fff;font-size:13px;text-align:center;padding:6px 14px}
+.emg .dot,.chip .dot{display:inline-block;width:8px;height:8px;border-radius:50%;background:#fff;margin-right:8px;animation:blink 1.2s infinite}
+header.top{background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:20;box-shadow:0 2px 14px #0b2a4a14}
+.bar{display:flex;align-items:center;gap:18px;min-height:64px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;color:var(--navy);font-weight:800;font-size:20px}
+.brand:hover{text-decoration:none}
+.brand .lg{width:40px;height:40px;border-radius:12px;background:linear-gradient(135deg,#ee4656,var(--red-d));display:grid;place-items:center;box-shadow:0 6px 14px #d42a3a55;animation:beat 2.6s infinite}
+.brand .t{display:flex;flex-direction:column;line-height:1.1}
+.brand small{font-size:11px;font-weight:500;color:var(--mut);letter-spacing:.01em}
+nav{display:flex;gap:2px;flex:1;flex-wrap:wrap}
+nav a{padding:8px 13px;border-radius:8px;color:var(--ink);font-weight:600;position:relative}
+nav a:hover{background:var(--tealbg);text-decoration:none;color:var(--teal-d)}
+nav a.on{color:var(--teal-d);background:var(--tealbg)}
+.btn{display:inline-block;border:1px solid var(--red);background:linear-gradient(180deg,#e23a49,var(--red));color:#fff;padding:10px 20px;border-radius:10px;font:700 14px inherit;cursor:pointer;transition:transform .15s,box-shadow .15s;box-shadow:0 4px 12px #d42a3a44}
+.btn:hover{transform:translateY(-1px);box-shadow:0 8px 18px #d42a3a55;text-decoration:none}
+.btn:active{transform:none}
+.btn.ghost{background:#fff;color:var(--red);box-shadow:none}.btn.ghost:hover{background:var(--redbg)}
+.btn.grey{background:#fff;color:var(--ink);border-color:var(--line);box-shadow:none}.btn.grey:hover{background:var(--bg)}
+.btn.white{background:#fff;color:var(--red);border-color:#fff}
+.btn.outline{background:transparent;border-color:#ffffff88;color:#fff;box-shadow:none}.btn.outline:hover{background:#ffffff1f}
+.btn.sm{padding:6px 12px;font-size:13px;border-radius:8px}
+.btn[disabled]{opacity:.6;cursor:wait}
+/* hero */
+.hero{position:relative;overflow:hidden;color:#fff;padding:50px 0 150px;background:radial-gradient(900px 420px at 88% 0,#16b0b0 0,transparent 62%),linear-gradient(135deg,#0b2a4a 0,#0f4c75 55%,#0e7490 100%)}
+.hero:before{content:"";position:absolute;inset:0;opacity:.07;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='56'%3E%3Cpath d='M28 21v14M21 28h14' stroke='white' stroke-width='3' stroke-linecap='round'/%3E%3C/svg%3E")}
+.ecg{position:absolute;left:0;top:34px;width:100%;height:90px;pointer-events:none}
+.ecg path{fill:none;stroke:#ff8e99;stroke-width:2.5;stroke-dasharray:1700;animation:draw 5.5s linear infinite;filter:drop-shadow(0 0 5px #ff5d6c)}
+.fd{position:absolute;bottom:-30px;left:var(--x);width:18px;animation:drift 10s linear infinite;animation-delay:var(--d);opacity:0}
+.fd svg{width:100%;fill:#ff6b7a}
+.hero-in{position:relative;z-index:2;display:grid;grid-template-columns:1.3fr .7fr;gap:30px;align-items:center}
+.hero p.lead{font-size:17px;max-width:560px;color:#d8ecf4}
+.chip{display:inline-flex;align-items:center;background:#ffffff1f;border:1px solid #ffffff44;padding:5px 14px;border-radius:99px;font-size:13px;margin-bottom:16px;backdrop-filter:blur(4px)}
+.hero-btns{display:flex;gap:12px;flex-wrap:wrap;margin-top:6px}
+.art{position:relative;width:min(270px,70vw);aspect-ratio:1;margin:auto}
+.art .ring{position:absolute;inset:6%;border-radius:50%;border:2px solid #ffffff66;animation:ping 3.6s infinite}
+.art .ring:nth-child(2){animation-delay:1.2s}.art .ring:nth-child(3){animation-delay:2.4s}
+.art .orbit{position:absolute;inset:-4%;border:2px dashed #ffffff55;border-radius:50%;animation:spin 26s linear infinite}
+.art .orbit i{position:absolute;top:-11px;left:calc(50% - 11px);width:22px}.art .orbit i svg{fill:#ff6b7a;width:100%}
+.art .core{position:absolute;inset:20%;border-radius:50%;background:linear-gradient(145deg,#fff,#ffe6e9);display:grid;place-items:center;box-shadow:0 24px 50px #00122e66;animation:beat 3s infinite}
+.art .core svg{width:62%}
+.fb{position:absolute;background:#fff;color:var(--ink);padding:6px 12px;border-radius:10px;font-size:12.5px;font-weight:700;box-shadow:0 12px 26px #00122e55;display:flex;align-items:center;gap:7px;animation:float 4.2s ease-in-out infinite;white-space:nowrap}
+.fb b{width:9px;height:9px;border-radius:50%;background:var(--c)}
+.sf{position:relative;z-index:3;background:#fff;color:var(--ink);border-radius:18px;padding:22px;margin-top:34px;box-shadow:0 26px 60px #00183a66}
+.sf label{color:#2a3a49}
+.hero .msg{position:relative;z-index:3}
+.road{position:absolute;left:0;right:0;bottom:0;height:46px;background:#16212c;z-index:1;overflow:visible}
+.road:before{content:"";position:absolute;left:0;right:0;top:21px;height:4px;background:repeating-linear-gradient(90deg,#f5c542 0 34px,transparent 34px 68px);animation:lane 1s linear infinite}
+.road .amb{position:absolute;bottom:34px;left:-260px;width:210px;animation:drive 15s linear infinite}
+.amb .body{animation:bump .45s ease-in-out infinite}
+.amb .wh{transform-box:fill-box;transform-origin:center;animation:spin .7s linear infinite}
+.amb .s1{animation:sa .7s infinite}.amb .s2{animation:sb .7s infinite}
+.amb{display:block;overflow:visible}
+/* forms */
+form.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;align-items:end}
+label{display:block;font-weight:600;font-size:13px;color:#2a3a49}
+input,select,textarea{display:block;width:100%;margin-top:5px;padding:10px 11px;border:1.5px solid #c3d0db;border-radius:9px;font:inherit;background:#fff;transition:border-color .15s,box-shadow .15s}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--teal);box-shadow:0 0 0 4px #0e8a9426}
+input[type=checkbox]{display:inline-block;width:auto;margin:0 7px 0 0;accent-color:var(--red)}
+.chk{font-weight:400;display:flex;align-items:center}
+.full{grid-column:1/-1}
+.hint{font-size:12.5px;color:var(--mut);font-weight:400}
+.muted{color:var(--mut)}
+.msg{padding:11px 15px;border-radius:10px;margin:14px 0;background:var(--redbg);color:var(--red-d);font-weight:600;border:1px solid #f4b8be}
+.msg.good{background:#e8f7ee;color:var(--ok);border-color:#b3e2c5}
+.sample{background:#fff7e6;border:1px dashed #e6b45c;border-radius:10px;padding:12px 14px;font-size:13.5px;margin-bottom:16px}
+code{background:#0b2a4a12;padding:1px 6px;border-radius:5px}
+/* tiles, cards */
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px;margin:26px 0}
+.stat{display:flex;align-items:center;gap:14px;background:#fff;border:1px solid var(--line);border-left:4px solid var(--c,var(--teal));border-radius:14px;padding:16px}
+.stat .ico{flex:0 0 46px;height:46px;border-radius:12px;display:grid;place-items:center;color:var(--c);background:color-mix(in srgb,var(--c) 13%,#fff)}
+.stat .tx{display:flex;flex-direction:column;line-height:1.2}
+.stat b{font-size:28px;font-weight:800;color:var(--navy)}.stat span{color:var(--mut);font-size:13px}
+.card{background:#fff;border:1px solid var(--line);border-radius:14px;padding:20px;margin-bottom:16px;box-shadow:0 2px 10px #0b2a4a0a}
+.cols{display:grid;grid-template-columns:repeat(auto-fill,minmax(320px,1fr));gap:16px}
+.donor{display:flex;flex-direction:column;gap:8px;border-top:4px solid var(--g);margin:0;transition:transform .2s,box-shadow .2s}
+.donor:hover{transform:translateY(-4px);box-shadow:0 16px 30px #0b2a4a22}
+.donor .top{display:flex;gap:14px;align-items:center}
+.grp{flex:0 0 54px;height:54px;border-radius:50%;background:var(--g,var(--red));color:#fff;display:grid;place-content:center;font-weight:800;font-size:18px;animation:pulse 2.4s infinite}
+.tag{display:inline-block;font-size:12px;border:1px solid var(--line);border-radius:99px;padding:2px 10px;margin:2px 4px 2px 0;background:#f7fafc;font-weight:600}
+.ok{color:var(--ok);border-color:#b3e2c5;background:#e8f7ee}.warn{color:var(--warn);border-color:#f1d4a8;background:#fff6e6}.bad{color:var(--red-d);border-color:#f4b8be;background:var(--redbg)}
+.rh{margin:8px 0 4px}
+#results{scroll-margin-top:84px}
+.gp{display:inline-block;min-width:34px;text-align:center;padding:2px 8px;border-radius:8px;background:var(--g);color:#fff;font-weight:700;font-size:13px}
+/* sections */
+.sec{padding:44px 0}
+.sec h2.t{text-align:center;font-size:29px}.sec .sub{text-align:center;color:var(--mut);max-width:560px;margin:0 auto 30px}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:18px}
+.step{background:#fff;border:1px solid var(--line);border-radius:16px;padding:24px 22px;position:relative;overflow:hidden}
+.step:after{content:"";position:absolute;left:0;right:0;bottom:0;height:4px;background:var(--c)}
+.step .n{position:absolute;top:8px;right:16px;font-size:46px;font-weight:800;color:color-mix(in srgb,var(--c) 16%,#fff)}
+.step .ico{width:52px;height:52px;border-radius:14px;display:grid;place-items:center;color:#fff;background:var(--c);margin-bottom:14px}
+.cmp{overflow-x:auto;padding:8px}
+.cmp table{min-width:560px;text-align:center}
+.cmp th,.cmp td{text-align:center;padding:8px 6px}
+.cmp td.y{background:var(--tealbg);color:var(--teal-d);font-weight:800}.cmp td.n{color:#b7c4cf}
+.band{background:linear-gradient(120deg,var(--navy),var(--teal-d));color:#fff;padding:40px 0}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:20px;text-align:center}
+.facts b{display:block;font-size:42px;font-weight:800;line-height:1}.facts span{color:#cfe9ee;font-size:14px}
+.cta{background:linear-gradient(120deg,var(--red),var(--red-d));color:#fff;border-radius:22px;padding:34px 38px;display:grid;grid-template-columns:1.2fr .8fr;gap:20px;align-items:center;overflow:hidden;box-shadow:0 20px 44px #d42a3a44}
+.cta h2{font-size:28px}
+.cta .amb{width:100%;max-width:280px;margin-left:auto}
+/* footer */
+.foot{background:#08203a;color:#b9ccdb;padding:38px 0 18px;margin-top:50px;font-size:14px}
+.foot .fg{display:grid;grid-template-columns:1.4fr 1fr 1fr;gap:28px}
+.foot h3{color:#fff;font-size:15px}.foot a{color:#9fd6dc;display:block;margin:4px 0}.foot a.brand{display:flex;margin:0}
+.foot .brand{color:#fff}.foot .brand small{color:#9bb0c1}
+.foot .bt{border-top:1px solid #ffffff1f;margin-top:24px;padding-top:14px;font-size:12.5px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap}
+/* pages */
+section.page{padding:34px 0 20px}
+section.page h1:after{content:"";display:block;width:60px;height:4px;border-radius:4px;background:linear-gradient(90deg,var(--red),var(--teal));margin-top:10px}
+.two2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:22px}
+.organs{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px;margin-top:8px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--navy);color:#fff;padding:11px 20px;border-radius:10px;z-index:99;font-size:14px;box-shadow:0 10px 30px #0008}
+/* login */
+.auth{display:grid;grid-template-columns:1fr 1fr;background:#fff;border-radius:22px;overflow:hidden;box-shadow:0 26px 60px #0b2a4a28;border:1px solid var(--line);margin:34px auto;width:min(920px,100% - 32px)}
+.auth .art2{background:linear-gradient(150deg,var(--navy),var(--teal-d));color:#fff;padding:36px 32px 90px;position:relative;overflow:hidden;min-height:440px}
+.auth .art2 h2{font-size:28px}.auth .art2 p{color:#d4ebf0}
+.auth .art2 .road{height:40px}.auth .art2 .road .amb{width:170px;animation:drive2 9s linear infinite;bottom:30px}
+.auth .art2 .ecg{top:auto;bottom:70px;height:70px}
+.auth .fm{padding:34px 32px}
+.seg{display:flex;background:var(--bg);border-radius:11px;padding:4px;margin-bottom:18px}
+.seg button{flex:1;border:0;background:none;padding:9px;border-radius:8px;font:700 14px inherit;cursor:pointer;color:var(--mut)}
+.seg .on{background:#fff;box-shadow:0 2px 8px #0b2a4a22;color:var(--red)}
+.auth form.grid{grid-template-columns:1fr}
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:13.5px;background:#fff}
+th,td{text-align:left;padding:10px 13px;border-bottom:1px solid var(--line);vertical-align:top}
+th{background:#eef4f8;font-size:12.5px;color:var(--navy);white-space:nowrap}
+tbody tr:hover td{background:#f6fbfc}
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin-bottom:16px}
+.tw table{border:0}.tw tr:last-child td{border-bottom:0}
+/* admin */
+.admin{display:grid;grid-template-columns:232px 1fr;min-height:100vh}
+.side{background:linear-gradient(180deg,#0b2a4a,#08203a);color:#c4d4e0;padding:20px 12px;position:sticky;top:0;height:100vh;display:flex;flex-direction:column;gap:3px}
+.side .brand{color:#fff;margin:0 8px 18px}.side .brand small{color:#8fb0c6}
+.side a.nv{color:#c4d4e0;padding:10px 12px;border-radius:10px;display:flex;align-items:center;gap:11px;font-weight:600;transition:background .15s,transform .15s}
+.side a.nv:hover{background:#ffffff14;text-decoration:none;transform:translateX(3px)}
+.side a.nv.on{background:linear-gradient(90deg,var(--red),#e8444f);color:#fff;box-shadow:0 6px 16px #d42a3a55}
+.main{padding:26px 30px 50px;min-width:0}
+.welcome{position:relative;overflow:hidden;background:linear-gradient(120deg,var(--navy),var(--teal-d));color:#fff;border-radius:18px;padding:24px 26px;display:flex;align-items:center;gap:18px;margin-bottom:6px}
+.welcome .ecg{top:auto;bottom:0;height:60px;opacity:.5}
+.welcome .av{flex:0 0 58px;height:58px;border-radius:50%;background:linear-gradient(135deg,#ee4656,var(--red-d));display:grid;place-items:center;font-size:24px;font-weight:800;position:relative;z-index:1}
+.welcome div{position:relative;z-index:1}.welcome h2{margin:0;font-size:24px}.welcome span{color:#cfe9ee;font-size:14px}
+.bars div{display:flex;align-items:center;gap:10px;margin:7px 0;font-size:13px}
+.bars span.n{flex:0 0 74px;color:var(--mut)}
+.bars .tr{flex:1;height:14px;background:#edf2f6;border-radius:8px;overflow:hidden}
+.bars i{display:block;height:100%;border-radius:8px;background:linear-gradient(90deg,var(--bc,var(--teal)),color-mix(in srgb,var(--bc,var(--teal)) 55%,#fff));transform-origin:left;animation:grow .9s cubic-bezier(.2,.8,.2,1) both}
+pre{background:#0b1f33;color:#dbe8f1;padding:16px;border-radius:12px;overflow:auto;font-size:12.5px}
+@media(max-width:860px){
+ .bar{gap:10px}.bar>.brand{flex:1}nav{order:3;width:100%;flex:none;flex-wrap:nowrap;overflow-x:auto;padding-bottom:6px}nav a{white-space:nowrap}
+ .hero-in,.cta,.auth,.foot .fg{grid-template-columns:1fr}
+ .art{width:200px}.auth .art2{min-height:300px}
+ .admin{grid-template-columns:1fr}.side{position:static;height:auto;flex-direction:row;flex-wrap:wrap}.side .brand{width:100%}.main{padding:18px 14px}
+}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}.rv{opacity:1}.road .amb{left:24px}.ecg path{stroke-dashoffset:0}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script>
+"use strict";
+/* =====================================================================
+   BloodLink - Blood & Organ Donor Finder   (single file demo build)
+   Layer 1: DATABASE  (tables kept in the browser's localStorage)
+   Layer 2: SERVER    (all rules: login, validation, search, admin)
+   Layer 3: FRONTEND  (user site and admin site)
+   ===================================================================== */
+
+/* ---------- Layer 1: DATABASE ---------- */
+const KEY = "bloodlink_db_v1";
+const DB = {
+  users: [], donors: [], searches: [], messages: [], visits: 0,
+  admin: null, settings: { ownerName: "Abishek B", ownerRole: "Co-founder", ownerEdu: "MCA", contactEmail: "", contactPhone: "", address: "" },
+  save() { localStorage.setItem(KEY, JSON.stringify(this)); },
+  load() { try { Object.assign(this, JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) {} }
+};
+const SCHEMA = `-- MySQL schema (use this when you move BloodLink to a real server)
+CREATE TABLE users (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  username VARCHAR(30) NOT NULL UNIQUE,
+  name VARCHAR(60) NOT NULL,
+  phone CHAR(10) NOT NULL,
+  email VARCHAR(100) NOT NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);
+CREATE TABLE donors (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  user_id INT NOT NULL UNIQUE,
+  blood_group ENUM('A+','A-','B+','B-','O+','O-','AB+','AB-') NOT NULL,
+  age TINYINT NOT NULL,
+  gender VARCHAR(10),
+  district VARCHAR(40) NOT NULL,
+  pincode CHAR(6) NOT NULL,
+  phone CHAR(10) NOT NULL,
+  organs VARCHAR(200),
+  last_donated DATE,
+  available BOOLEAN DEFAULT TRUE,
+  status ENUM('pending','approved','rejected') DEFAULT 'pending',
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  INDEX (pincode), INDEX (district), INDEX (blood_group)
+);
+CREATE TABLE searches (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  searched_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+  blood_group VARCHAR(3), district VARCHAR(40), pincode CHAR(6),
+  by_phone BOOLEAN, results INT
+);
+CREATE TABLE messages (
+  id INT AUTO_INCREMENT PRIMARY KEY,
+  name VARCHAR(60), email VARCHAR(100), message TEXT,
+  sent_at DATETIME DEFAULT CURRENT_TIMESTAMP
+);`;
+
+/* ---------- constants ---------- */
+const GROUPS = ["A+", "A-", "B+", "B-", "O+", "O-", "AB+", "AB-"];
+const CAN_GIVE = { // recipient group -> donor groups that can give to them
+  "A+": ["A+", "A-", "O+", "O-"], "A-": ["A-", "O-"], "B+": ["B+", "B-", "O+", "O-"], "B-": ["B-", "O-"],
+  "O+": ["O+", "O-"], "O-": ["O-"], "AB+": GROUPS, "AB-": ["AB-", "A-", "B-", "O-"]
+};
+const ORGANS = ["Kidney", "Liver", "Heart", "Lungs", "Pancreas", "Cornea (eyes)", "Skin", "Bone marrow"];
+const DISTRICTS = ["Ariyalur","Chengalpattu","Chennai","Coimbatore","Cuddalore","Dharmapuri","Dindigul","Erode","Kallakurichi","Kancheepuram","Kanyakumari","Karur","Krishnagiri","Madurai","Mayiladuthurai","Nagapattinam","Namakkal","Nilgiris","Perambalur","Pudukkottai","Ramanathapuram","Ranipet","Salem","Sivaganga","Tenkasi","Thanjavur","Theni","Thoothukudi","Tiruchirappalli","Tirunelveli","Tirupathur","Tiruppur","Tiruvallur","Tiruvannamalai","Tiruvarur","Vellore","Viluppuram","Virudhunagar"];
+const GAP_DAYS = 90;
+const SAMPLE = { admin: { username: "admin", password: "Admin@123" }, user: { username: "demo", password: "User@123" } };
+
+/* ---------- helpers ---------- */
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? "").replace(/[&<>"']/g, c => "&#" + c.charCodeAt(0) + ";");
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+const fmt = d => d ? new Date(d).toLocaleDateString("en-IN", { day: "2-digit", month: "short", year: "numeric" }) : "-";
+const fmtT = d => d ? new Date(d).toLocaleString("en-IN", { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" }) : "-";
+const mask = p => p.slice(0, 2) + "XXXXX" + p.slice(7);
+async function hash(text, salt) {
+  const s = "bl:" + salt + ":" + text;
+  if (window.crypto && crypto.subtle) {
+    const b = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s));
+    return [...new Uint8Array(b)].map(x => x.toString(16).padStart(2, "0")).join("");
+  }
+  let h = 5381; for (const c of s) h = ((h * 33) ^ c.charCodeAt(0)) >>> 0; return "x" + h.toString(16);
+}
+const fail = m => { throw new Error(m); };
+const daysAgo = n => new Date(Date.now() - n * 864e5).toISOString();
+
+/* ---------- Layer 2: SERVER (rules) ---------- */
+const Server = {
+  async makeUser(f, demo) {
+    const salt = uid();
+    return { id: uid(), username: f.username, name: f.name, phone: f.phone, email: f.email, salt, hash: await hash(f.password, salt), created: f.created || new Date().toISOString(), demo: !!demo };
+  },
+  async register(f) {
+    f.username = f.username.trim().toLowerCase(); f.email = f.email.trim().toLowerCase(); f.name = f.name.trim();
+    if (!/^[a-z0-9_]{3,30}$/.test(f.username)) fail("Username: 3-30 letters, numbers or underscore.");
+    if (f.name.length < 2) fail("Please enter your full name.");
+    if (!/^[6-9]\d{9}$/.test(f.phone)) fail("Enter a valid 10 digit mobile number.");
+    if (!/^\S+@\S+\.\S+$/.test(f.email)) fail("Enter a valid email address.");
+    if (f.password.length < 8) fail("Password must be at least 8 characters.");
+    if (DB.users.some(u => u.username === f.username)) fail("That username is taken.");
+    if (DB.users.some(u => u.email === f.email)) fail("This email is already registered.");
+    const u = await this.makeUser(f); DB.users.push(u); DB.save(); return u;
+  },
+  async login(id, password) {
+    id = id.trim().toLowerCase();
+    const u = DB.users.find(x => x.username === id || x.email === id);
+    if (!u || u.hash !== await hash(password, u.salt)) fail("Wrong username or password.");
+    return u;
+  },
+  async adminLogin(name, password) {
+    const a = DB.admin;
+    if (!a || a.username !== name.trim().toLowerCase() || a.hash !== await hash(password, a.salt)) fail("Wrong admin username or password.");
+  },
+  donorOf: userId => DB.donors.find(d => d.userId === userId),
+  saveDonor(user, f) {
+    const age = Number(f.age);
+    if (!GROUPS.includes(f.group)) fail("Select your blood group.");
+    if (!(age >= 18 && age <= 65)) fail("Donors must be between 18 and 65 years old.");
+    if (!f.district.trim()) fail("Enter your district.");
+    if (!/^\d{6}$/.test(f.pin)) fail("Pincode must be 6 digits.");
+    if (!/^[6-9]\d{9}$/.test(f.phone)) fail("Enter a valid 10 digit mobile number.");
+    if (f.last && new Date(f.last) > new Date()) fail("Last donation date cannot be in the future.");
+    if (!f.consent) fail("Please tick the consent box.");
+    const data = { name: user.name, group: f.group, age, gender: f.gender, district: f.district.trim(), pin: f.pin, phone: f.phone, organs: f.organs, last: f.last || "", available: !!f.available };
+    let d = this.donorOf(user.id);
+    if (d) Object.assign(d, data); else DB.donors.push(d = { id: uid(), userId: user.id, status: "pending", created: new Date().toISOString(), ...data });
+    DB.save(); return d;
+  },
+  nextEligible: d => d.last ? new Date(new Date(d.last).getTime() + GAP_DAYS * 864e5) : null,
+  eligibleNow(d) { const n = this.nextEligible(d); return d.available && (!n || n <= new Date()); },
+  search(q) {
+    const phone = q.phone.replace(/\D/g, ""), district = q.district.trim().toLowerCase();
+    if (!q.group && !district && !q.pin && !phone) fail("Enter at least one detail: pincode, district, contact number or blood group.");
+    if (q.pin && !/^\d{6}$/.test(q.pin)) fail("Pincode must be 6 digits.");
+    if (phone && phone.length !== 10) fail("Contact number must be 10 digits.");
+    let out = DB.donors.filter(d => d.status === "approved");
+    if (phone) out = out.filter(d => d.phone === phone);
+    const wanted = q.group ? (q.compatible ? CAN_GIVE[q.group] : [q.group]) : null;
+    if (wanted) out = out.filter(d => wanted.includes(d.group));
+    if (q.organ) out = out.filter(d => d.organs.includes(q.organ));
+    if (q.pin || district) out = out.filter(d => d.pin === q.pin || (q.pin && d.pin.slice(0, 3) === q.pin.slice(0, 3)) || (district && d.district.toLowerCase() === district));
+    const score = d => (d.pin === q.pin ? 6 : q.pin && d.pin.slice(0, 3) === q.pin.slice(0, 3) ? 3 : 0) + (district && d.district.toLowerCase() === district ? 2 : 0) + (d.group === q.group ? 2 : 0) + (this.eligibleNow(d) ? 4 : 0);
+    out.sort((a, b) => score(b) - score(a));
+    DB.searches.push({ id: uid(), at: new Date().toISOString(), group: q.group, district: q.district.trim(), pin: q.pin, byPhone: !!phone, results: out.length });
+    DB.save(); return out;
+  },
+  stats() {
+    const ok = DB.donors.filter(d => d.status === "approved");
+    return { users: DB.users.length, donors: DB.donors.length, approved: ok.length, pending: DB.donors.filter(d => d.status === "pending").length, searches: DB.searches.length, visits: DB.visits, messages: DB.messages.length, districts: new Set(ok.map(d => d.district.toLowerCase())).size };
+  },
+  deleteUser(id) { DB.users = DB.users.filter(u => u.id !== id); DB.donors = DB.donors.filter(d => d.userId !== id); DB.save(); },
+  async seed() {
+    const names = [["Arun Kumar", "O+", "Krishnagiri", "635001"], ["Priya S", "A+", "Krishnagiri", "635109"], ["Karthik R", "B+", "Krishnagiri", "635109"], ["Divya M", "O-", "Dharmapuri", "636701"], ["Suresh B", "AB+", "Salem", "636001"], ["Meena L", "A-", "Salem", "636007"], ["Vignesh T", "B-", "Chennai", "600001"], ["Lakshmi N", "O+", "Chennai", "600042"], ["Ramesh P", "A+", "Coimbatore", "641001"], ["Anitha K", "B+", "Madurai", "625001"], ["Naveen J", "O+", "Erode", "638001"], ["Sangeetha V", "AB-", "Vellore", "632001"], ["Manoj D", "A+", "Tiruchirappalli", "620001"], ["Kavya R", "O+", "Hosur", "635109"]];
+    const hasDemo = DB.donors.some(d => d.demo);
+    if (hasDemo) return;
+    const dummyUser = await this.makeUser({ username: "demo", name: "Demo User", phone: "9000000000", email: "demo@bloodlink.in", password: SAMPLE.user.password, created: daysAgo(6) }, true);
+    if (!DB.users.some(u => u.username === "demo")) DB.users.push(dummyUser);
+    for (const [i, [name, group, district, pin]] of names.entries()) {
+      const u = await this.makeUser({ username: "donor" + (i + 1), name, phone: "90000000" + String(i + 10), email: "donor" + (i + 1) + "@example.com", password: uid() + uid(), created: daysAgo(i % 7) }, true);
+      DB.users.push(u);
+      DB.donors.push({ id: uid(), userId: u.id, name, group, age: 22 + i, gender: i % 2 ? "Female" : "Male", district, pin, phone: u.phone, organs: i % 4 === 0 ? ["Cornea (eyes)"] : i % 5 === 0 ? ["Kidney", "Cornea (eyes)"] : [], last: i % 3 === 0 ? daysAgo(30).slice(0, 10) : "", available: true, status: i === 13 ? "pending" : "approved", created: daysAgo(i % 7), demo: true });
+    }
+    DB.save();
+  },
+  removeDemo() {
+    const ids = new Set(DB.users.filter(u => u.demo).map(u => u.id));
+    DB.users = DB.users.filter(u => !ids.has(u.id)); DB.donors = DB.donors.filter(d => !ids.has(d.userId)); DB.save();
+  },
+  csv(rows) { return rows.map(r => r.map(v => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(",")).join("\n"); }
+};
+
+/* ---------- session ---------- */
+const Session = {
+  user: () => DB.users.find(u => u.id === sessionStorage.getItem("bl_user")) || null,
+  admin: () => sessionStorage.getItem("bl_admin") === "1",
+  set(k, v) { v ? sessionStorage.setItem(k, v) : sessionStorage.removeItem(k); }
+};
+
+/* ---------- Layer 3: FRONTEND ---------- */
+let found = null, lastQuery = null, notice = "", flash = "", jump = "", adminTab = "dashboard", revealed = new Set(), accountEdit = false;
+const route = () => (location.hash.slice(1) || "/");
+const go = p => { location.hash = p; };
+function toast(t) { const e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.append(e); setTimeout(() => e.remove(), 2600); }
+const dropSvg = '<svg viewBox="0 0 24 24"><path d="M12 2C12 2 5 10 5 15a7 7 0 0 0 14 0C19 10 12 2 12 2z"/></svg>';
+const logo = '<svg viewBox="0 0 24 24" width="24" height="24"><path d="M12 2.5S5 10.2 5 15a7 7 0 0 0 14 0c0-4.8-7-12.5-7-12.5z" fill="#fff"/><path d="M11 12.2h2v2.3h2.3v2H13v2.3h-2v-2.3H8.7v-2H11z" fill="#d42a3a"/></svg>';
+const bigLogo = '<svg viewBox="0 0 24 24"><defs><linearGradient id="bg1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#f0495a"/><stop offset="1" stop-color="#a81a28"/></linearGradient></defs><path d="M12 2.5S5 10.2 5 15a7 7 0 0 0 14 0c0-4.8-7-12.5-7-12.5z" fill="url(#bg1)"/><path d="M11 12.2h2v2.3h2.3v2H13v2.3h-2v-2.3H8.7v-2H11z" fill="#fff"/></svg>';
+const ICONS = {
+  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/>',
+  eye: '<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>',
+  check: '<path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/><path d="M22 4L12 14.01l-3-3"/>',
+  clock: '<circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/>',
+  heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
+  search: '<circle cx="11" cy="11" r="8"/><path d="M21 21l-4.35-4.35"/>',
+  mail: '<path d="M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/><path d="M22 6l-10 7L2 6"/>',
+  phone: '<path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.91.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z"/>',
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="M9 12l2 2 4-4"/>',
+  userplus: '<path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="8.5" cy="7" r="4"/><path d="M20 8v6M23 11h-6"/>',
+  activity: '<path d="M22 12h-4l-3 9L9 3l-3 9H2"/>',
+  grid: '<rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/>',
+  gear: '<circle cx="12" cy="12" r="3"/><path d="M12 1v4M12 19v4M4.2 4.2l2.8 2.8M17 17l2.8 2.8M1 12h4M19 12h4M4.2 19.8L7 17M17 7l2.8-2.8"/>'
+};
+const ic = (n, sz = 20) => `<svg viewBox="0 0 24 24" width="${sz}" height="${sz}" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ICONS[n]}</svg>`;
+const amb = () => `<svg class="amb" viewBox="0 0 240 120" aria-hidden="true"><g class="body">
+<rect x="8" y="26" width="156" height="64" rx="9" fill="#fff"/><path d="M160 40h38c4 0 7 1.5 9 4l19 22c1.5 2 2.5 4 2.5 6.5V90H160z" fill="#fff"/>
+<path d="M168 47h27c2 0 3.5.8 4.7 2.2l12 15.8h-43.7z" fill="#8fd3f4"/><rect x="8" y="68" width="216" height="9" fill="#d42a3a"/><rect x="8" y="26" width="156" height="6" rx="3" fill="#e4ecf2"/>
+<g transform="translate(52 34)"><rect x="11" y="0" width="14" height="30" rx="3" fill="#d42a3a"/><rect x="3" y="8" width="30" height="14" rx="3" fill="#d42a3a"/></g>
+<text x="95" y="58" font-family="Arial,sans-serif" font-weight="800" font-size="10" fill="#0b2a4a">AMBULANCE</text>
+<rect x="172" y="29" width="30" height="9" rx="4" fill="#2b3a4a"/><circle class="s1" cx="179" cy="28" r="7" fill="#ff2f45"/><circle class="s2" cx="195" cy="28" r="7" fill="#3b82ff"/>
+<circle cx="228" cy="82" r="3.5" fill="#ffd23f"/><rect x="222" y="84" width="12" height="7" rx="2" fill="#4b5a69"/></g>
+<g class="wh"><circle cx="58" cy="92" r="16" fill="#1c2733"/><circle cx="58" cy="92" r="8" fill="#c9d3dc"/><path d="M58 84v16M50 92h16" stroke="#1c2733" stroke-width="2"/></g>
+<g class="wh"><circle cx="192" cy="92" r="16" fill="#1c2733"/><circle cx="192" cy="92" r="8" fill="#c9d3dc"/><path d="M192 84v16M184 92h16" stroke="#1c2733" stroke-width="2"/></g></svg>`;
+const ecgPath = '<svg class="ecg" viewBox="0 0 1200 90" preserveAspectRatio="none" aria-hidden="true"><path d="M0 45H180l12-8 12 8H300l10-34 14 70 12-36H460l12-10 12 10H640l10-34 14 70 12-36H800l12-8 12 8H1000l10-34 14 70 12-36H1200"/></svg>';
+const gcol = g => ({ A: "#e8473f", B: "#2b7bd6", O: "#1f9d6b", AB: "#8e44ad" })[g.replace(/[+-]/, "")];
+const tile = (icon, val, label, color, i = 0) => `<div class="stat rv" style="--c:${color};--i:${i}"><div class="ico">${ic(icon, 24)}</div><div class="tx"><b data-count="${val}">0</b><span>${label}</span></div></div>`;
+
+const opts = (list, sel) => list.map(v => `<option ${v === sel ? "selected" : ""}>${esc(v)}</option>`).join("");
+const msg = (t, good) => t ? `<div class="msg ${good ? "good" : ""}" role="alert">${esc(t)}</div>` : "";
+
+function render() {
+  if (!jump) window.scrollTo(0, 0);
+  route().startsWith("/admin") ? renderAdmin() : renderSite();
+  afterRender();
+}
+const calm = window.matchMedia && matchMedia("(prefers-reduced-motion: reduce)").matches;
+function afterRender() {
+  document.querySelectorAll("[data-count]").forEach(el => {
+    const n = +el.dataset.count;
+    if (calm || !n) { el.textContent = n; return; }
+    const t0 = performance.now();
+    const step = t => { const p = Math.min(1, (t - t0) / 1000); el.textContent = Math.round(n * (1 - Math.pow(1 - p, 3))); if (p < 1) requestAnimationFrame(step); };
+    requestAnimationFrame(step);
+  });
+  if (jump) { const t = $(jump); jump = ""; if (t) t.scrollIntoView({ behavior: "smooth", block: "start" }); }
+}
+
+/* ===== USER SITE ===== */
+function renderSite() {
+  const r = route(), u = Session.user();
+  if (!sessionStorage.getItem("bl_visit")) { DB.visits++; DB.save(); sessionStorage.setItem("bl_visit", "1"); }
+  const links = [["/", "Find Donor"], ["/donate", "Become a Donor"], ["/about", "About"], ["/contact", "Contact"]];
+  const pages = { "/": pageHome, "/donate": pageDonate, "/about": pageAbout, "/contact": pageContact, "/login": pageLogin, "/account": pageAccount };
+  const page = (pages[r] || pageHome)(u);
+  const brand = `<a class="brand" href="#/"><span class="lg">${logo}</span><span class="t">BloodLink<small>Blood and organ donor network</small></span></a>`;
+  $("#app").innerHTML = `
+  <div class="emg"><i class="dot"></i><b>Emergency?</b> Call <b>108</b> for an ambulance or <b>104</b> for the health helpline. BloodLink helps you find donors and does not replace a hospital.</div>
+  <header class="top"><div class="wrap bar">${brand}
+    <nav>${links.map(([p, t]) => `<a href="#${p}" class="${r === p ? "on" : ""}">${t}</a>`).join("")}</nav>
+    ${u ? `<a href="#/account" class="btn ghost sm">${esc(u.name.split(" ")[0])}</a> <button class="btn grey sm" data-act="logout">Log out</button>` : `<a href="#/login" class="btn sm">Login / Register</a>`}
+  </div></header>
+  ${page}
+  <footer class="foot"><div class="wrap"><div class="fg">
+    <div>${brand}<p style="margin-top:12px">A verified network of volunteer blood and organ donors. Search by pincode, district or phone number.</p></div>
+    <div><h3>Quick links</h3>${links.map(([p, t]) => `<a href="#${p}">${t}</a>`).join("")}<a href="#/login">Login / Register</a></div>
+    <div><h3>In an emergency</h3><p>Ambulance: <b style="color:#fff">108</b><br>Health helpline: <b style="color:#fff">104</b></p><p class="hint" style="color:#9bb0c1">Organ donation is arranged only through hospitals and NOTTO / TRANSTAN.</p></div>
+  </div><div class="bt"><span>&copy; ${new Date().getFullYear()} BloodLink. Built by ${esc(DB.settings.ownerName)}, ${esc(DB.settings.ownerRole)}.</span><span>BloodLink only connects people. It gives no medical advice. <a href="#/admin" style="display:inline">Admin</a></span></div></div></footer>`;
+}
+
+function pageHome() {
+  const s = Server.stats(), q = lastQuery || { group: "", district: "", pin: "", phone: "", organ: "", compatible: true };
+  const badges = [["O- Available", "#1f9d6b", "top:6%;left:-18%;animation-delay:0s"], ["A+ nearby", "#e8473f", "top:46%;right:-24%;animation-delay:1.4s"], ["Verified donor", "#2b7bd6", "bottom:2%;left:-6%;animation-delay:2.6s"]];
+  return `
+  <section class="hero">
+    ${ecgPath}
+    ${[["6%", "0s"], ["19%", "3s"], ["34%", "6s"], ["52%", "1.5s"], ["70%", "4.5s"], ["88%", "7.5s"]].map(([x, d]) => `<span class="fd" style="--x:${x};--d:${d}">${dropSvg}</span>`).join("")}
+    <div class="wrap hero-in">
+      <div>
+        <span class="chip"><i class="dot"></i>${s.approved} verified donors in ${s.districts} districts</span>
+        <h1>When someone needs blood, the nearest donor should be one search away.</h1>
+        <p class="lead">Search by pincode, district or phone number. Donors in your pincode and available to give blood are shown first.</p>
+        <div class="hero-btns"><a class="btn white" href="#/donate">Become a donor</a><a class="btn outline" href="#/about">How it works</a></div>
+      </div>
+      <div class="art" aria-hidden="true"><div class="ring"></div><div class="ring"></div><div class="ring"></div><div class="orbit"><i>${dropSvg}</i></div><div class="core">${bigLogo}</div>
+        ${badges.map(([t, c, p]) => `<div class="fb" style="${p};--c:${c}"><b></b>${t}</div>`).join("")}</div>
+    </div>
+    <div class="wrap">
+      <form class="sf grid" data-form="search" novalidate>
+        <label>Pincode<input name="pin" inputmode="numeric" maxlength="6" placeholder="e.g. 635109" value="${esc(q.pin)}"></label>
+        <label>District<input name="district" list="dl" placeholder="e.g. Krishnagiri" value="${esc(q.district)}"></label>
+        <label>Donor contact number<input name="phone" inputmode="numeric" maxlength="10" placeholder="10 digit number" value="${esc(q.phone)}"></label>
+        <label>Blood group<select name="group"><option value="">Any</option>${opts(GROUPS, q.group)}</select></label>
+        <label>Organ pledge<select name="organ"><option value="">Any / not needed</option>${opts(ORGANS, q.organ)}</select></label>
+        <button class="btn">Search donors</button>
+        <label class="chk full"><input type="checkbox" name="compatible" ${q.compatible ? "checked" : ""}> Also show compatible blood groups (O- can give to everyone)</label>
+      </form>
+      <datalist id="dl">${DISTRICTS.map(d => `<option>${d}</option>`).join("")}</datalist>
+      ${msg(notice)}
+    </div>
+    <div class="road">${amb()}</div>
+  </section>
+  <div class="wrap">
+    <div class="stats">
+      ${tile("shield", s.approved, "Verified donors", "#1b8a4b", 0)}${tile("heart", s.districts, "Districts covered", "#d42a3a", 1)}${tile("users", s.users, "Registered members", "#2b7bd6", 2)}${tile("search", s.searches, "Searches done", "#0e8a94", 3)}
+    </div>
+  </div>
+  <div id="results" class="wrap">${found ? results() : `<div class="card muted">Enter a pincode or district and press Search. Donors in the same pincode come first, then nearby pincodes (same first 3 digits).</div>`}</div>
+  <section class="sec wrap"><h2 class="t">How BloodLink works</h2><p class="sub">From registration to a phone call, in four steps.</p>
+    <div class="steps">${[["userplus", "Register", "Create a free account with your name, phone number and email.", "#0e8a94"], ["shield", "Get verified", "Our admin team checks every donor profile before it goes live.", "#2b7bd6"], ["search", "Search nearby", "Find donors by pincode, district, phone number or blood group.", "#f5a524"], ["phone", "Call the donor", "Log in to see the phone number and contact the donor directly.", "#d42a3a"]].map(([i, t, d, c], n) => `<div class="step" style="--c:${c}"><span class="n">${n + 1}</span><div class="ico">${ic(i, 26)}</div><h3>${t}</h3><p class="muted" style="margin:0">${d}</p></div>`).join("")}</div></section>
+  <section class="band"><div class="wrap"><div class="facts">
+    <div><b data-count="3">0</b><span>lives one blood donation can help save</span></div>
+    <div><b data-count="10">0</b><span>minutes of actual donating time</span></div>
+    <div><b data-count="90">0</b><span>days to wait between two donations</span></div>
+    <div><b data-count="108">0</b><span>is the ambulance number in India</span></div></div></div></section>
+  <section class="sec wrap"><h2 class="t">Who can give blood to whom?</h2><p class="sub">Tick the compatible-groups box in the search and these donors are included automatically.</p>
+    <div class="card cmp"><table><thead><tr><th>Patient group</th>${GROUPS.map(g => `<th><span class="gp" style="--g:${gcol(g)}">${g}</span></th>`).join("")}</tr><tr><th colspan="9" style="font-weight:600;color:var(--mut)">Tick means that donor group can give to this patient</th></tr></thead>
+    <tbody>${GROUPS.map(r => `<tr><td><span class="gp" style="--g:${gcol(r)}">${r}</span></td>${GROUPS.map(d => CAN_GIVE[r].includes(d) ? '<td class="y">&#10003;</td>' : '<td class="n">-</td>').join("")}</tr>`).join("")}</tbody></table></div></section>
+  <section class="wrap" style="margin-top:10px"><div class="cta"><div><h2>Your blood group may be the one someone is searching for today.</h2><p style="color:#ffe3e6">Registering takes about a minute. We only show your phone number to logged-in members.</p><a class="btn white" href="#/donate">Register as a donor</a></div>${amb()}</div></section>`;
+}
+function results() {
+  const u = Session.user();
+  if (!found.length) return `<div class="card"><h3>No donors found</h3><p class="muted" style="margin:0">Try a nearby pincode, search by district only, or tick "compatible blood groups". You can also <a href="#/donate">register as a donor</a> yourself.</p></div>`;
+  return `<h2 class="rh">${found.length} donor${found.length > 1 ? "s" : ""} found</h2>
+  ${u ? "" : `<p class="muted">Donor phone numbers are hidden. <a href="#/login">Log in</a> to see them.</p>`}
+  <div class="cols">${found.map((d, i) => {
+    const n = Server.nextEligible(d), ok = Server.eligibleNow(d);
+    return `<div class="card donor rv" style="--g:${gcol(d.group)};--i:${Math.min(i, 8)}">
+      <div class="top"><div class="grp">${esc(d.group)}</div><div><h3 style="margin:0">${esc(d.name)}</h3><span class="muted">${esc(d.district)} - ${esc(d.pin)}</span></div></div>
+      <div><span class="tag ok">Verified</span>${ok ? '<span class="tag ok">Available to donate</span>' : d.available ? `<span class="tag warn">Donated recently, eligible from ${fmt(n)}</span>` : '<span class="tag bad">Not available now</span>'}
+      ${d.organs.map(o => `<span class="tag">${esc(o)} pledge</span>`).join("")}</div>
+      ${u ? `<div><b>${esc(d.phone)}</b> &nbsp; <a href="tel:${esc(d.phone)}">Call</a> &middot; <a target="_blank" rel="noopener" href="https://wa.me/91${esc(d.phone)}">WhatsApp</a></div>`
+          : `<div class="muted">Phone: ${mask(d.phone)} <a href="#/login">Log in to view</a></div>`}
+    </div>`;
+  }).join("")}</div>`;
+}
+
+function pageLogin(u) {
+  if (u) { go("/account"); return ""; }
+  const reg = sessionStorage.getItem("bl_tab") === "reg";
+  return `<section class="page"><div class="auth">
+    <div class="art2">${ecgPath}<h2>Every donor is someone's hero.</h2><p>Register once. When a family nearby needs your blood group, they can find you in seconds.</p><div class="road">${amb()}</div></div>
+    <div class="fm">
+      <div class="sample"><b>Sample login for testing</b><br>Username: <code>${SAMPLE.user.username}</code> &nbsp; Password: <code>${SAMPLE.user.password}</code></div>
+      <div class="seg"><button class="${reg ? "" : "on"}" data-act="tab" data-v="login">Login</button><button class="${reg ? "on" : ""}" data-act="tab" data-v="reg">Register</button></div>
+      ${msg(notice)}
+      ${reg ? `<form data-form="register" novalidate class="grid">
+        <label>Full name<input name="name" autocomplete="name" required></label>
+        <label>Username<input name="username" autocomplete="username" required></label>
+        <label>Mobile number<input name="phone" inputmode="numeric" maxlength="10" autocomplete="tel-national" required></label>
+        <label>Email<input name="email" type="email" autocomplete="email" required></label>
+        <label>Password <span class="hint">(min 8 characters)</span><input name="password" type="password" autocomplete="new-password" required></label>
+        <button class="btn">Create account</button></form>`
+      : `<form data-form="login" novalidate class="grid">
+        <label>Username or email<input name="id" autocomplete="username" required></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required></label>
+        <button class="btn">Login</button></form>`}
+    </div></div></section>`;
+}
+
+function pageDonate(u) {
+  if (!u) return `<section class="page"><div class="wrap"><div class="card"><h2>Become a donor</h2><p>Please <a href="#/login">log in or register</a> first. It takes one minute.</p></div></div></section>`;
+  const d = Server.donorOf(u.id) || { group: "", age: "", gender: "Male", district: "", pin: "", phone: u.phone, organs: [], last: "", available: true };
+  return `<section class="page"><div class="wrap">
+    <h2>${Server.donorOf(u.id) ? "Update your donor profile" : "Become a donor"}</h2>
+    <p class="muted">Your profile is shown in search only after admin approval. Your phone number is visible only to logged-in members.</p>
+    ${msg(notice)}
+    <form class="card grid" data-form="donor" novalidate>
+      <label>Blood group<select name="group"><option value="">Select</option>${opts(GROUPS, d.group)}</select></label>
+      <label>Age<input name="age" type="number" min="18" max="65" value="${esc(d.age)}"></label>
+      <label>Gender<select name="gender">${opts(["Male", "Female", "Other"], d.gender)}</select></label>
+      <label>District<input name="district" list="dl2" value="${esc(d.district)}"></label>
+      <label>Pincode<input name="pin" inputmode="numeric" maxlength="6" value="${esc(d.pin)}"></label>
+      <label>Contact number<input name="phone" inputmode="numeric" maxlength="10" value="${esc(d.phone)}"></label>
+      <label>Last blood donation <span class="hint">(leave empty if never)</span><input name="last" type="date" max="${new Date().toISOString().slice(0, 10)}" value="${esc(d.last)}"></label>
+      <div class="full"><label>Organ / tissue pledge <span class="hint">(optional. This is only an expression of interest)</span></label>
+        <div class="organs">${ORGANS.map(o => `<label class="chk"><input type="checkbox" name="organ" value="${esc(o)}" ${d.organs.includes(o) ? "checked" : ""}>${esc(o)}</label>`).join("")}</div></div>
+      <label class="chk full"><input type="checkbox" name="available" ${d.available ? "checked" : ""}> I am available to be contacted for donation now</label>
+      <label class="chk full"><input type="checkbox" name="consent"> I confirm the details are correct and I agree to be contacted by people who need blood.</label>
+      <div class="full"><button class="btn">Save donor profile</button></div>
+    </form>
+    <datalist id="dl2">${DISTRICTS.map(x => `<option>${x}</option>`).join("")}</datalist>
+  </div></section>`;
+}
+
+function pageAccount(u) {
+  if (!u) { go("/login"); return ""; }
+  const d = Server.donorOf(u.id);
+  return `<section class="page"><div class="wrap">
+    <h2>My account</h2>${msg(notice, true)}
+    <div class="two2">
+      <div class="card"><h3>Profile</h3><p>${esc(u.name)}<br><span class="muted">@${esc(u.username)}</span><br>${esc(u.phone)}<br>${esc(u.email)}</p><p class="hint">Member since ${fmt(u.created)}</p></div>
+      <div class="card"><h3>Donor profile</h3>${d ? `
+        <p><span class="tag ${d.status === "approved" ? "ok" : d.status === "pending" ? "warn" : "bad"}">${esc(d.status)}</span> Blood group <b>${esc(d.group)}</b><br>${esc(d.district)} - ${esc(d.pin)}<br>${d.organs.length ? "Pledged: " + esc(d.organs.join(", ")) : "No organ pledge"}</p>
+        <a class="btn sm" href="#/donate">Edit</a> <button class="btn grey sm" data-act="withdraw">Remove my donor profile</button>`
+        : `<p class="muted">You are not registered as a donor yet.</p><a class="btn sm" href="#/donate">Become a donor</a>`}</div>
+    </div></div></section>`;
+}
+
+function pageAbout() {
+  const s = DB.settings;
+  return `<section class="page"><div class="wrap" style="max-width:820px">
+    <h1>About BloodLink</h1>
+    <p>Finding blood in an emergency usually means a lot of phone calls and forwarded messages. BloodLink keeps a verified list of volunteer donors so that anyone can search by <b>pincode, district or phone number</b> and reach a matching donor quickly.</p>
+    <div class="two2" style="margin:22px 0">
+      <div class="card"><h3>1. Donors register</h3><p class="muted">Volunteers add their blood group, location and organ pledge.</p></div>
+      <div class="card"><h3>2. Team verifies</h3><p class="muted">Every profile is approved by an admin before it is shown.</p></div>
+      <div class="card"><h3>3. You search</h3><p class="muted">Nearest pincodes and available donors are shown first.</p></div>
+    </div>
+    <h2>Who can donate blood?</h2>
+    <ul><li>Age 18 to 65, weight above 50 kg, in good health.</li><li>A gap of at least 3 months between two blood donations (4 months for women is commonly advised). BloodLink marks donors who gave blood recently.</li><li>Always confirm fitness with the hospital or blood bank before donating.</li></ul>
+    <h2>About organ pledges</h2>
+    <p>An organ pledge on BloodLink only shows interest. Legal organ donation and transplants are done only through hospitals and government bodies such as NOTTO, and TRANSTAN in Tamil Nadu. Please register there as well.</p>
+    <h2>The team</h2>
+    <div class="card"><h3 style="margin:0">${esc(s.ownerName)}</h3><span class="muted">${esc(s.ownerRole)} - ${esc(s.ownerEdu)} student, Hosur</span></div>
+  </div></section>`;
+}
+
+function pageContact() {
+  const s = DB.settings;
+  return `<section class="page"><div class="wrap"><h1>Contact us</h1><div class="two2">
+    <form class="card grid" style="grid-template-columns:1fr" data-form="contact" novalidate>${msg(notice, true)}
+      <label>Your name<input name="name" required></label><label>Email<input name="email" type="email" required></label>
+      <label>Message<textarea name="message" rows="5" required></textarea></label><button class="btn">Send message</button></form>
+    <div class="card"><h3>Reach us</h3><p>${esc(s.ownerName)}, ${esc(s.ownerRole)}</p>
+      <p>Email: ${s.contactEmail ? `<a href="mailto:${esc(s.contactEmail)}">${esc(s.contactEmail)}</a>` : '<span class="muted">not added yet</span>'}<br>Phone: ${s.contactPhone ? esc(s.contactPhone) : '<span class="muted">not added yet</span>'}</p>
+      <p class="hint">In a medical emergency, call 108 (ambulance) first.</p></div></div></div></section>`;
+}
+
+/* ===== ADMIN SITE ===== */
+function renderAdmin() {
+  if (!Session.admin()) {
+    $("#app").innerHTML = `<div class="auth" style="margin-top:8vh"><div class="art2">${ecgPath}<a class="brand" href="#/" style="color:#fff;margin-bottom:22px"><span class="lg">${logo}</span><span class="t">BloodLink<small style="color:#a9d3da">Admin console</small></span></a><h2>Manage donors, users and searches.</h2><p>See how many people use the website and approve new donors.</p><div class="road">${amb()}</div></div>
+      <div class="fm"><div class="sample"><b>Sample admin login</b><br>Username: <code>${SAMPLE.admin.username}</code> &nbsp; Password: <code>${SAMPLE.admin.password}</code><br><span class="hint">Change it in Settings after you log in.</span></div>
+      <form class="grid" data-form="adminlogin" novalidate>${msg(notice)}
+        <label>Username<input name="username" autocomplete="username"></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password"></label>
+        <button class="btn">Login</button></form>
+      <p style="margin:16px 0 0"><a href="#/">Back to website</a></p></div></div>`;
+    return;
+  }
+  const tabs = [["dashboard", "Dashboard", "activity"], ["users", "Users", "users"], ["donors", "Donors", "heart"], ["searches", "Search log", "search"], ["messages", "Messages", "mail"], ["database", "Database", "grid"], ["settings", "Settings", "gear"]];
+  const views = { dashboard: adDash, users: adUsers, donors: adDonors, searches: adSearches, messages: adMessages, database: adDatabase, settings: adSettings };
+  $("#app").innerHTML = `<div class="admin"><aside class="side"><a class="brand" href="#/admin"><span class="lg">${logo}</span><span class="t">BloodLink<small>Admin console</small></span></a>
+    ${tabs.map(([k, t, i]) => `<a class="nv ${adminTab === k ? "on" : ""}" href="#/admin" data-act="atab" data-v="${k}">${ic(i, 18)}${t}</a>`).join("")}
+    <span style="flex:1"></span><a class="nv" href="#/">${ic("eye", 18)}View website</a><a class="nv" href="#/admin" data-act="alogout">${ic("shield", 18)}Log out</a></aside>
+    <main class="main">${msg(notice, true)}${views[adminTab]()}</main></div>`;
+}
+const bars = (pairs, max, color) => `<div class="bars" style="--bc:${color || "#0e8a94"}">${pairs.map(([k, v]) => `<div><span class="n">${esc(k)}</span><span class="tr"><i style="width:${Math.max(3, v / (max || 1) * 100)}%"></i></span><b>${v}</b></div>`).join("")}</div>`;
+function adDash() {
+  const s = Server.stats(), o = DB.settings;
+  const bg = GROUPS.map(g => [g, DB.donors.filter(d => d.group === g).length]);
+  const dc = {}; DB.donors.forEach(d => { dc[d.district] = (dc[d.district] || 0) + 1; });
+  const top = Object.entries(dc).sort((a, b) => b[1] - a[1]).slice(0, 6);
+  const days = [...Array(7)].map((_, i) => { const t = new Date(Date.now() - (6 - i) * 864e5).toDateString(); return [new Date(t).toLocaleDateString("en-IN", { weekday: "short", day: "numeric" }), DB.users.filter(u => new Date(u.created).toDateString() === t).length]; });
+  const organ = DB.donors.filter(d => d.organs.length).length;
+  return `<div class="welcome">${ecgPath}<div class="av">${esc(o.ownerName[0])}</div><div><h2>Welcome back, ${esc(o.ownerName.split(" ")[0])}</h2><span>${esc(o.ownerRole)}, ${esc(o.ownerEdu)}${o.contactEmail ? " - " + esc(o.contactEmail) : ""}${o.contactPhone ? " - " + esc(o.contactPhone) : ""} &nbsp;|&nbsp; ${new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}</span></div></div>
+  <div class="stats">
+    ${tile("eye", s.visits, "Website visits", "#0e8a94", 0)}${tile("users", s.users, "Registered users", "#2b7bd6", 1)}${tile("heart", s.donors, "Total donors", "#d42a3a", 2)}${tile("check", s.approved, "Approved donors", "#1b8a4b", 3)}
+    ${tile("clock", s.pending, "Waiting for approval", "#f5a524", 4)}${tile("activity", organ, "Organ pledges", "#8e44ad", 5)}${tile("search", s.searches, "Searches done", "#14a5a8", 6)}${tile("mail", s.messages, "Messages received", "#e8473f", 7)}</div>
+  <div class="two2">
+    <div class="card"><h3>Donors by blood group</h3>${bars(bg, Math.max(1, ...bg.map(x => x[1])), "#d42a3a")}</div>
+    <div class="card"><h3>Top districts</h3>${top.length ? bars(top, top[0][1], "#0e8a94") : '<p class="muted">No data yet.</p>'}</div>
+    <div class="card"><h3>New users, last 7 days</h3>${bars(days, Math.max(1, ...days.map(x => x[1])), "#2b7bd6")}</div>
+  </div>
+  <p class="hint">Visits are counted once per browser session. All figures come from this browser's database.</p>`;
+}
+function adUsers() {
+  return `<h2>Users (${DB.users.length})</h2><div class="tw"><table><thead><tr><th>Name</th><th>Username</th><th>Phone</th><th>Email</th><th>Joined</th><th>Donor</th><th></th></tr></thead><tbody>
+  ${DB.users.map(u => `<tr><td>${esc(u.name)}${u.demo ? ' <span class="tag">demo</span>' : ""}</td><td>${esc(u.username)}</td><td>${esc(u.phone)}</td><td>${esc(u.email)}</td><td>${fmt(u.created)}</td><td>${Server.donorOf(u.id) ? "Yes" : "-"}</td><td><button class="btn grey sm" data-act="deluser" data-id="${u.id}">Delete</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">No users yet.</td></tr>'}
+  </tbody></table></div><p class="hint">Passwords are stored only as salted hashes. Nobody, including the admin, can read them.</p>
+  <button class="btn ghost sm" data-act="csv" data-v="users">Download CSV</button>`;
+}
+function adDonors() {
+  return `<h2>Donors (${DB.donors.length})</h2><div class="tw"><table><thead><tr><th>Name</th><th>Group</th><th>District / Pin</th><th>Phone</th><th>Organs</th><th>Status</th><th></th></tr></thead><tbody>
+  ${DB.donors.map(d => `<tr><td>${esc(d.name)}${d.demo ? ' <span class="tag">demo</span>' : ""}</td><td><b>${esc(d.group)}</b></td><td>${esc(d.district)} ${esc(d.pin)}</td><td>${esc(d.phone)}</td><td>${esc(d.organs.join(", ") || "-")}</td>
+  <td><span class="tag ${d.status === "approved" ? "ok" : d.status === "pending" ? "warn" : "bad"}">${esc(d.status)}</span></td>
+  <td style="white-space:nowrap">${d.status !== "approved" ? `<button class="btn sm" data-act="dstatus" data-v="approved" data-id="${d.id}">Approve</button> ` : ""}${d.status !== "rejected" ? `<button class="btn grey sm" data-act="dstatus" data-v="rejected" data-id="${d.id}">Reject</button> ` : ""}<button class="btn grey sm" data-act="deldonor" data-id="${d.id}">Delete</button></td></tr>`).join("") || '<tr><td colspan="7" class="muted">No donors yet.</td></tr>'}
+  </tbody></table></div><button class="btn ghost sm" data-act="csv" data-v="donors">Download CSV</button>`;
+}
+function adSearches() {
+  return `<h2>Search log (${DB.searches.length})</h2><div class="tw"><table><thead><tr><th>When</th><th>Pincode</th><th>District</th><th>Group</th><th>By phone</th><th>Results</th></tr></thead><tbody>
+  ${[...DB.searches].reverse().slice(0, 200).map(x => `<tr><td>${fmtT(x.at)}</td><td>${esc(x.pin || "-")}</td><td>${esc(x.district || "-")}</td><td>${esc(x.group || "-")}</td><td>${x.byPhone ? "Yes" : "-"}</td><td>${x.results}</td></tr>`).join("") || '<tr><td colspan="6" class="muted">No searches yet.</td></tr>'}</tbody></table></div>
+  <p class="hint">Searches with zero results show where we need more donors.</p>`;
+}
+function adMessages() {
+  return `<h2>Messages (${DB.messages.length})</h2>${[...DB.messages].reverse().map(m => `<div class="card"><b>${esc(m.name)}</b> &lt;${esc(m.email)}&gt; <span class="hint">${fmtT(m.at)}</span><p style="margin:6px 0 0;white-space:pre-wrap">${esc(m.message)}</p><button class="btn grey sm" data-act="delmsg" data-id="${m.id}">Delete</button></div>`).join("") || '<p class="muted">No messages yet.</p>'}`;
+}
+function adDatabase() {
+  const t = [["users", DB.users.length], ["donors", DB.donors.length], ["searches", DB.searches.length], ["messages", DB.messages.length]];
+  return `<h2>Database</h2><div class="stats">${t.map(([n, c], i) => tile("grid", c, n + " rows", ["#0e8a94", "#d42a3a", "#2b7bd6", "#f5a524"][i], i)).join("")}</div>
+  <p>Tables are stored in this browser. For a shared live website, run the SQL below on a MySQL server.</p><pre>${esc(SCHEMA)}</pre>
+  <button class="btn ghost sm" data-act="sql">Download schema.sql</button> <button class="btn ghost sm" data-act="backup">Download backup (JSON)</button>`;
+}
+function adSettings() {
+  const s = DB.settings;
+  return `<h2>Settings</h2><div class="two2">
+  <form class="card grid" style="grid-template-columns:1fr" data-form="owner" novalidate><h3>Owner details (shown on About and Contact)</h3>
+    <label>Name<input name="ownerName" value="${esc(s.ownerName)}"></label><label>Role<input name="ownerRole" value="${esc(s.ownerRole)}"></label>
+    <label>Education<input name="ownerEdu" value="${esc(s.ownerEdu)}"></label><label>Contact email<input name="contactEmail" value="${esc(s.contactEmail)}"></label>
+    <label>Contact phone<input name="contactPhone" value="${esc(s.contactPhone)}"></label><button class="btn">Save</button></form>
+  <div><form class="card grid" style="grid-template-columns:1fr" data-form="adminpass" novalidate><h3>Change admin login</h3>
+    <label>New username<input name="username" value="${esc(DB.admin.username)}"></label><label>New password <span class="hint">(min 8)</span><input name="password" type="password" autocomplete="new-password"></label><button class="btn">Update</button></form>
+  <div class="card"><h3>Demo data</h3><p class="muted">Sample donors used for testing.</p>
+    <button class="btn ghost sm" data-act="seed">Load demo data</button> <button class="btn grey sm" data-act="unseed">Remove demo data</button>
+    <hr style="border:0;border-top:1px solid var(--line);margin:14px 0"><button class="btn grey sm" data-act="reset">Erase everything</button></div></div></div>`;
+}
+function download(name, text, type) {
+  const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], { type: type || "text/plain" })); a.download = name; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+/* ===== events ===== */
+const run = async fn => { notice = ""; try { await fn(); } catch (e) { notice = e.message; } render(); };
+document.addEventListener("submit", e => {
+  const form = e.target.closest("[data-form]"); if (!form) return;
+  e.preventDefault();
+  const f = Object.fromEntries(new FormData(form)), kind = form.dataset.form;
+  run(async () => {
+    if (kind === "search") { lastQuery = { group: f.group, district: f.district || "", pin: f.pin.trim(), phone: f.phone.trim(), organ: f.organ, compatible: !!f.compatible }; found = Server.search(lastQuery); jump = "#results"; }
+    if (kind === "login") { Session.set("bl_user", (await Server.login(f.id, f.password)).id); go("/"); }
+    if (kind === "register") { Session.set("bl_user", (await Server.register(f)).id); sessionStorage.removeItem("bl_tab"); go("/donate"); toast("Account created. You can become a donor now."); }
+    if (kind === "donor") { Server.saveDonor(Session.user(), { ...f, organs: [...form.querySelectorAll("[name=organ]:checked")].map(x => x.value), available: !!f.available, consent: !!f.consent }); flash = "Donor profile saved. It will appear in search after admin approval."; go("/account"); }
+    if (kind === "contact") { if (!f.name.trim() || !/^\S+@\S+\.\S+$/.test(f.email) || !f.message.trim()) fail("Fill in your name, a valid email and a message."); DB.messages.push({ id: uid(), at: new Date().toISOString(), name: f.name.trim(), email: f.email.trim(), message: f.message.trim() }); DB.save(); notice = "Thank you. Your message has been sent."; }
+    if (kind === "adminlogin") { await Server.adminLogin(f.username, f.password); Session.set("bl_admin", "1"); }
+    if (kind === "owner") { Object.assign(DB.settings, Object.fromEntries(Object.entries(f).map(([k, v]) => [k, v.trim()]))); DB.save(); notice = "Saved."; }
+    if (kind === "adminpass") { const n = f.username.trim().toLowerCase(); if (!/^[a-z0-9_]{3,30}$/.test(n)) fail("Username: 3-30 letters or numbers."); if (f.password.length < 8) fail("Password must be at least 8 characters."); const salt = uid(); DB.admin = { username: n, salt, hash: await hash(f.password, salt) }; DB.save(); notice = "Admin login updated."; }
+  });
+});
+document.addEventListener("click", e => {
+  const b = e.target.closest("[data-act]"); if (!b) return;
+  const { act, id, v } = b.dataset;
+  if (act === "tab") { sessionStorage.setItem("bl_tab", v === "reg" ? "reg" : ""); notice = ""; return render(); }
+  if (act === "atab") { adminTab = v; notice = ""; e.preventDefault(); return render(); }
+  if (act === "logout") { Session.set("bl_user", null); found = null; go("/"); return render(); }
+  if (act === "alogout") { Session.set("bl_admin", null); e.preventDefault(); return render(); }
+  if (act === "withdraw" && confirm("Remove your donor profile?")) { DB.donors = DB.donors.filter(d => d.userId !== Session.user().id); DB.save(); notice = "Donor profile removed."; return render(); }
+  if (act === "dstatus") { DB.donors.find(d => d.id === id).status = v; DB.save(); notice = "Donor " + v + "."; }
+  if (act === "deldonor" && confirm("Delete this donor?")) { DB.donors = DB.donors.filter(d => d.id !== id); DB.save(); notice = "Donor deleted."; }
+  if (act === "deluser" && confirm("Delete this user and their donor profile?")) { Server.deleteUser(id); notice = "User deleted."; }
+  if (act === "delmsg") { DB.messages = DB.messages.filter(m => m.id !== id); DB.save(); }
+  if (act === "csv") download(v + ".csv", v === "users" ? Server.csv([["Name", "Username", "Phone", "Email", "Joined"], ...DB.users.map(u => [u.name, u.username, u.phone, u.email, u.created])]) : Server.csv([["Name", "Blood group", "District", "Pincode", "Phone", "Organs", "Status"], ...DB.donors.map(d => [d.name, d.group, d.district, d.pin, d.phone, d.organs.join("; "), d.status])]), "text/csv");
+  if (act === "sql") download("schema.sql", SCHEMA);
+  if (act === "backup") download("bloodlink-backup.json", JSON.stringify({ ...DB, users: DB.users.map(({ salt, hash, ...u }) => u) }, null, 2), "application/json");
+  if (act === "seed") return run(async () => { await Server.seed(); notice = "Demo data loaded."; });
+  if (act === "unseed") { Server.removeDemo(); notice = "Demo data removed."; }
+  if (act === "reset" && confirm("Erase ALL users, donors and logs?")) { localStorage.removeItem(KEY); location.reload(); return; }
+  render();
+});
+window.addEventListener("hashchange", () => { notice = flash; flash = ""; render(); });
+
+/* ---------- start ---------- */
+(async function init() {
+  DB.load();
+  if (!DB.admin) { const salt = uid(); DB.admin = { username: SAMPLE.admin.username, salt, hash: await hash(SAMPLE.admin.password, salt) }; }
+  if (!DB.users.length && !DB.donors.length) await Server.seed();
+  DB.save();
+  render();
+})();
+</script>
+</body>
+</html>
